@@ -401,25 +401,35 @@ Source: `demo.adoc`
              targetNamespace="http://example.com/morning">
   <process id="morning_process" name="Morning Routine" isExecutable="false">
     <startEvent id="start" name="Alarm rings"><outgoing>f1</outgoing></startEvent>
-    <task id="snooze" name="Hit snooze x3"><incoming>f1</incoming><outgoing>f2</outgoing></task>
-    <task id="coffee" name="Make coffee"><incoming>f2</incoming><outgoing>f3</outgoing></task>
-    <task id="email" name="Check emails"><incoming>f3</incoming><outgoing>f4</outgoing></task>
-    <endEvent id="end" name="Start coding"><incoming>f4</incoming></endEvent>
-    <sequenceFlow id="f1" sourceRef="start"  targetRef="snooze"/>
-    <sequenceFlow id="f2" sourceRef="snooze" targetRef="coffee"/>
-    <sequenceFlow id="f3" sourceRef="coffee" targetRef="email"/>
-    <sequenceFlow id="f4" sourceRef="email"  targetRef="end"/>
+    <task id="snooze" name="Hit snooze"><incoming>f1</incoming><outgoing>f2</outgoing></task>
+    <exclusiveGateway id="choose"><incoming>f2</incoming><outgoing>f3</outgoing><outgoing>f4</outgoing></exclusiveGateway>
+    <task id="coffee" name="Make coffee"><incoming>f3</incoming><outgoing>f5</outgoing></task>
+    <task id="tea" name="Make tea"><incoming>f4</incoming><outgoing>f6</outgoing></task>
+    <exclusiveGateway id="merge"><incoming>f5</incoming><incoming>f6</incoming><outgoing>f7</outgoing></exclusiveGateway>
+    <endEvent id="end" name="Start coding"><incoming>f7</incoming></endEvent>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="snooze"/>
+    <sequenceFlow id="f2" sourceRef="snooze" targetRef="choose"/>
+    <sequenceFlow id="f3" sourceRef="choose" targetRef="coffee"/>
+    <sequenceFlow id="f4" sourceRef="choose" targetRef="tea"/>
+    <sequenceFlow id="f5" sourceRef="coffee" targetRef="merge"/>
+    <sequenceFlow id="f6" sourceRef="tea" targetRef="merge"/>
+    <sequenceFlow id="f7" sourceRef="merge" targetRef="end"/>
   </process>
   <bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="morning_process">
-    <bpmndi:BPMNShape bpmnElement="start" bioc:stroke="white" bioc:fill="#00333b"><dc:Bounds x="50" y="82" width="36" height="36"/></bpmndi:BPMNShape>
-    <bpmndi:BPMNShape bpmnElement="snooze"> <dc:Bounds x="140" y="60" width="100" height="80"/></bpmndi:BPMNShape>
-    <bpmndi:BPMNShape bpmnElement="coffee"> <dc:Bounds x="300" y="60" width="100" height="80"/></bpmndi:BPMNShape>
-    <bpmndi:BPMNShape bpmnElement="email">  <dc:Bounds x="460" y="60" width="100" height="80"/></bpmndi:BPMNShape>
-    <bpmndi:BPMNShape bpmnElement="end" bioc:stroke="white" bioc:fill="#00333b"><dc:Bounds x="620" y="82" width="36" height="36"/></bpmndi:BPMNShape>
-    <bpmndi:BPMNEdge bpmnElement="f1" bioc:stroke="white"><di:waypoint x="86"  y="100"/><di:waypoint x="140" y="100"/></bpmndi:BPMNEdge>
-    <bpmndi:BPMNEdge bpmnElement="f2" bioc:stroke="white"><di:waypoint x="240" y="100"/><di:waypoint x="300" y="100"/></bpmndi:BPMNEdge>
-    <bpmndi:BPMNEdge bpmnElement="f3" bioc:stroke="white"><di:waypoint x="400" y="100"/><di:waypoint x="460" y="100"/></bpmndi:BPMNEdge>
-    <bpmndi:BPMNEdge bpmnElement="f4" bioc:stroke="white"><di:waypoint x="560" y="100"/><di:waypoint x="620" y="100"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNShape bpmnElement="start" bioc:stroke="white" bioc:fill="#00333b"><dc:Bounds x="20" y="162" width="36" height="36"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="snooze"><dc:Bounds x="95" y="145" width="90" height="70"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="choose" isMarkerVisible="true" bioc:stroke="white" bioc:fill="#00333b"><dc:Bounds x="240" y="155" width="50" height="50"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="coffee"><dc:Bounds x="330" y="60" width="90" height="70"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="tea"><dc:Bounds x="330" y="230" width="90" height="70"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="merge" isMarkerVisible="true" bioc:stroke="white" bioc:fill="#00333b"><dc:Bounds x="475" y="155" width="50" height="50"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="end" bioc:stroke="white" bioc:fill="#00333b"><dc:Bounds x="570" y="162" width="36" height="36"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge bpmnElement="f1" bioc:stroke="white"><di:waypoint x="56" y="180"/><di:waypoint x="95" y="180"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge bpmnElement="f2" bioc:stroke="white"><di:waypoint x="185" y="180"/><di:waypoint x="240" y="180"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge bpmnElement="f3" bioc:stroke="white"><di:waypoint x="265" y="155"/><di:waypoint x="265" y="95"/><di:waypoint x="330" y="95"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge bpmnElement="f4" bioc:stroke="white"><di:waypoint x="265" y="205"/><di:waypoint x="265" y="265"/><di:waypoint x="330" y="265"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge bpmnElement="f5" bioc:stroke="white"><di:waypoint x="420" y="95"/><di:waypoint x="500" y="95"/><di:waypoint x="500" y="155"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge bpmnElement="f6" bioc:stroke="white"><di:waypoint x="420" y="265"/><di:waypoint x="500" y="265"/><di:waypoint x="500" y="205"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge bpmnElement="f7" bioc:stroke="white"><di:waypoint x="525" y="180"/><di:waypoint x="570" y="180"/></bpmndi:BPMNEdge>
   </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
 </definitions>
 ....
@@ -545,37 +555,36 @@ nwdiag {
 [.columns]
 === RackDiag
 
-[.column]
+[.column.is-one-third]
 --
 link:http://blockdiag.com/en/nwdiag/rackdiag-demo.html[RackDiag]
 
-[source, asciidoc]
-----
-[rackdiag, width=220]
-....
-rackdiag {
-  8U;
-  1: UPS [2U];
-  3: Patch Panel;
-  4: Switch;
-  5: Web Server [2U];
-  7: Database [2U];
-}
-....
-----
+Source: `demo.adoc`
 --
 
-[.column]
+[.column.is-two-thirds]
 --
-[rackdiag, width=220]
+[rackdiag, width=440]
 ....
 rackdiag {
-  8U;
-  1: UPS [2U];
-  3: Patch Panel;
-  4: Switch;
-  5: Web Server [2U];
-  7: Database [2U];
+  default_fontsize = 16;
+  default_textcolor = white;
+  rack {
+    8U;
+    1: UPS [2U, color="#97520d"];
+    3: Switch [color="#0b6755"];
+    4: Web Server [2U, color="#245992"];
+    6: API Server [2U, color="#245992"];
+    8: Patch Panel [color="#5c547c"];
+  }
+  rack {
+    8U;
+    1: UPS [2U, color="#97520d"];
+    3: Switch [color="#0b6755"];
+    4: Database [2U, color="#a13e37"];
+    6: Backup [2U, color="#a13e37"];
+    8: Storage [color="#5c547c"];
+  }
 }
 ....
 --
@@ -655,33 +664,29 @@ Project   1--* Bug
 [.columns]
 === DBML
 
-[.column]
+[.column.is-one-third]
 --
 link:https://dbml.dbdiagram.io/[DBML]
 
-[source, asciidoc]
-----
-[dbml]
-....
-Table orders {
-  id int [pk]
-  customer text
-  total decimal
-  status text
-}
-....
-----
+Source: `demo.adoc`
 --
 
-[.column]
+[.column.is-two-thirds]
 --
-[dbml]
+[dbml, width=500]
 ....
+Table customers {
+  id int [pk]
+  name text
+}
 Table orders {
   id int [pk]
-  customer text
+  customer_id int [ref: > customers.id]
   total decimal
-  status text
+}
+TableGroup shop [color: #f1f1f1] {
+  customers
+  orders
 }
 ....
 --
@@ -718,32 +723,27 @@ Source: `demo.adoc`
 [.columns]
 === ByteField
 
-[.column]
+[.column.is-one-third]
 --
 link:https://github.com/Deep-Symmetry/bytefield-svg[ByteField]
 
-[source, asciidoc]
-----
-[bytefield]
-....
-(def boxes-per-row 8)
-(draw-box "Header"
-  {:span 4 :fill "#ffe8a3"})
-(draw-box "Data"
-  {:span 4 :fill "#a9e3ce"})
-....
-----
+Source: `demo.adoc`
 --
 
-[.column]
+[.column.is-two-thirds]
 --
-[bytefield]
+[bytefield, width=500]
 ....
 (def boxes-per-row 8)
-(draw-box "Header"
-  {:span 4 :fill "#ffe8a3"})
-(draw-box "Data"
-  {:span 4 :fill "#a9e3ce"})
+(defattrs :hex [:hex {:fill "white"}])
+(draw-box "Version" {:span 2 :fill "#ffe8a3"})
+(draw-box "Type" {:span 2 :fill "#a9e3ce"})
+(draw-box "Length" {:span 4 :fill "#b9dfff"})
+(draw-box "Source" {:span 4 :fill "#ffd6cc"})
+(draw-box "Destination" {:span 4 :fill "#ffd6cc"})
+(draw-box "Flags" {:span 2 :fill "#a9e3ce"})
+(draw-box "Checksum" {:span 6 :fill "#b9dfff"})
+(draw-box "Payload: Hello!" {:span 8 :fill "#e4d9ff"})
 ....
 --
 
