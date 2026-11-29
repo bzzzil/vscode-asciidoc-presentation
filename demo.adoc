@@ -258,14 +258,29 @@ gitGraph
 [.columns]
 === Ditaa
 
-[.column.is-one-third]
+[.column]
 --
 link:https://ditaa.sourceforge.net/[Ditaa]
 
-Source: `demo.adoc`
+[source, asciidoc]
+----
+[ditaa]
+....
++--------+     +--------+
+|  write | --> | deploy |
+|  code  |     |        |
++---+----+     +---+----+
+    ^               |
+    |               v
+    |          +--------+
+    +----------| fix    |
+               | bugs   |
+               +--------+
+....
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [ditaa]
 ....
@@ -381,14 +396,23 @@ api -> db: query
 [.columns]
 === BPMN
 
-[.column.is-one-third]
+[.column]
 --
 link:https://www.omg.org/spec/BPMN/2.0/[BPMN 2.0]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, xml]
+----
+<exclusiveGateway id="choose">
+  <incoming>f2</incoming>
+  <outgoing>f3</outgoing>
+  <outgoing>f4</outgoing>
+</exclusiveGateway>
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [bpmn, width=500]
 ....
@@ -402,7 +426,11 @@ Source: `demo.adoc`
   <process id="morning_process" name="Morning Routine" isExecutable="false">
     <startEvent id="start" name="Alarm rings"><outgoing>f1</outgoing></startEvent>
     <task id="snooze" name="Hit snooze"><incoming>f1</incoming><outgoing>f2</outgoing></task>
-    <exclusiveGateway id="choose"><incoming>f2</incoming><outgoing>f3</outgoing><outgoing>f4</outgoing></exclusiveGateway>
+    <exclusiveGateway id="choose">
+      <incoming>f2</incoming>
+      <outgoing>f3</outgoing>
+      <outgoing>f4</outgoing>
+    </exclusiveGateway>
     <task id="coffee" name="Make coffee"><incoming>f3</incoming><outgoing>f5</outgoing></task>
     <task id="tea" name="Make tea"><incoming>f4</incoming><outgoing>f6</outgoing></task>
     <exclusiveGateway id="merge"><incoming>f5</incoming><incoming>f6</incoming><outgoing>f7</outgoing></exclusiveGateway>
@@ -438,14 +466,27 @@ Source: `demo.adoc`
 [.columns]
 === C4PlantUML
 
-[.column.is-one-third]
+[.column]
 --
 link:https://github.com/plantuml-stdlib/C4-PlantUML[C4-PlantUML]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, text]
+----
+@startuml
+!include <C4/C4_Context>
+
+Person(user, "Shopper")
+System(shop, "Online Shop")
+...
+Rel(user, shop, "Orders")
+...
+@enduml
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [c4plantuml, width=330]
 ....
@@ -457,7 +498,7 @@ System(shop, "Online Shop")
 System_Ext(payment, "Payments")
 System_Ext(email, "Email")
 
-Rel(user, shop, "Places order")
+Rel(user, shop, "Orders")
 Rel(shop, payment, "Charges card")
 Rel(shop, email, "Sends receipt")
 @enduml
@@ -471,17 +512,16 @@ Rel(shop, email, "Sends receipt")
 --
 link:http://blockdiag.com/[BlockDiag]
 
-[source, asciidoc]
+Source excerpt:
+
+[source, text]
 ----
-[blockdiag, format=png, no-transparency=""]
-....
 blockdiag {
   Dough [color=yellow];
   Sauce [color=tomato];
   Dough -> Oven -> Pizza;
   Sauce -> Oven;
 }
-....
 ----
 --
 
@@ -501,23 +541,36 @@ blockdiag {
 [.columns]
 === SeqDiag
 
-[.column.is-one-third]
+[.column]
 --
 link:http://blockdiag.com/en/seqdiag/[SeqDiag]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, text]
+----
+seqdiag {
+  Developer -> "ChatGPT"
+    [label = "fix this bug"];
+  ...
+  Developer -> Developer
+    [label = "cries softly"];
+}
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [seqdiag, width=450, format=png, no-transparency=""]
 ....
 seqdiag {
-  Developer -> "ChatGPT" [label = "help me fix this bug"];
+  Developer -> "ChatGPT"
+    [label = "fix this bug"];
   "ChatGPT"  -> "Stack Overflow" [label = "searches internally"];
   "Stack Overflow" --> "ChatGPT" [label = "404 Not Found"];
   "ChatGPT" --> Developer [label = "Have you tried turning it off?"];
-  Developer -> Developer [label = "cries softly"];
+  Developer -> Developer
+    [label = "cries softly"];
 }
 ....
 --
@@ -525,14 +578,22 @@ seqdiag {
 [.columns]
 === NwDiag
 
-[.column.is-one-third]
+[.column]
 --
 link:http://blockdiag.com/en/nwdiag/[NwDiag]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, text]
+----
+network home {
+  address = "192.168.1.x/24";
+  ...
+}
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [nwdiag, width=500, format=png, no-transparency=""]
 ....
@@ -555,14 +616,24 @@ nwdiag {
 [.columns]
 === RackDiag
 
-[.column.is-one-third]
+[.column]
 --
 link:http://blockdiag.com/en/nwdiag/rackdiag-demo.html[RackDiag]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, text]
+----
+rack {
+  8U;
+  1: UPS [2U, color="#a50"];
+  3: Switch [color="#076"];
+  ...
+}
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [rackdiag, width=440]
 ....
@@ -571,16 +642,16 @@ rackdiag {
   default_textcolor = white;
   rack {
     8U;
-    1: UPS [2U, color="#97520d"];
-    3: Switch [color="#0b6755"];
+    1: UPS [2U, color="#a50"];
+    3: Switch [color="#076"];
     4: Web Server [2U, color="#245992"];
     6: API Server [2U, color="#245992"];
     8: Patch Panel [color="#5c547c"];
   }
   rack {
     8U;
-    1: UPS [2U, color="#97520d"];
-    3: Switch [color="#0b6755"];
+    1: UPS [2U, color="#a50"];
+    3: Switch [color="#076"];
     4: Database [2U, color="#a13e37"];
     6: Backup [2U, color="#a13e37"];
     8: Storage [color="#5c547c"];
@@ -596,10 +667,10 @@ rackdiag {
 --
 link:http://blockdiag.com/en/nwdiag/packetdiag-demo.html[PacketDiag]
 
-[source, asciidoc]
+Source excerpt:
+
+[source, text]
 ----
-[packetdiag, width=460, format=png, no-transparency=""]
-....
 packetdiag {
   colwidth = 16;
   0-7: Version;
@@ -607,7 +678,6 @@ packetdiag {
   16-31: Length;
   32-63: Payload;
 }
-....
 ----
 --
 
@@ -628,14 +698,31 @@ packetdiag {
 [.columns]
 === ERD
 
-[.column.is-one-third]
+[.column]
 --
 link:https://github.com/nicowillis/erd[erd]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, text]
+----
+[Developer]
+*id
+name
+coffee_per_day
+
+[Project]
+*id
+title
++developer_id
+is_on_fire
+...
+Developer 1--* Project
+Project   1--* Bug
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [erd, width=500]
 ....
@@ -664,28 +751,41 @@ Project   1--* Bug
 [.columns]
 === DBML
 
-[.column.is-one-third]
+[.column]
 --
 link:https://dbml.dbdiagram.io/[DBML]
 
-Source: `demo.adoc`
---
+Source excerpt:
 
-[.column.is-two-thirds]
---
-[dbml, width=500]
-....
-Table customers {
+[source, text]
+----
+Table users {
   id int [pk]
   name text
 }
 Table orders {
   id int [pk]
-  customer_id int [ref: > customers.id]
+  user_id int [ref:>users.id]
+  total decimal
+}
+----
+--
+
+[.column]
+--
+[dbml, width=500]
+....
+Table users {
+  id int [pk]
+  name text
+}
+Table orders {
+  id int [pk]
+  user_id int [ref:>users.id]
   total decimal
 }
 TableGroup shop [color: #f1f1f1] {
-  customers
+  users
   orders
 }
 ....
@@ -694,14 +794,24 @@ TableGroup shop [color: #f1f1f1] {
 [.columns]
 === SVGBob
 
-[.column.is-one-third]
+[.column]
 --
 link:https://ivanceras.github.io/svgbob-editor/[SVGBob]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, text]
+----
+     |
+     | cache miss
+     v
+.---------.
+|  Redis  |
+'---------'
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [svgbob]
 ....
@@ -723,48 +833,72 @@ Source: `demo.adoc`
 [.columns]
 === ByteField
 
-[.column.is-one-third]
+[.column]
 --
 link:https://github.com/Deep-Symmetry/bytefield-svg[ByteField]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, clojure]
+----
+(def boxes-per-row 8)
+...
+(draw-box "Version"
+  {:span 2 :fill "#ffe8a3"})
+...
+(draw-box "Payload: Hello!"
+  {:span 8 :fill "#e4d9ff"})
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [bytefield, width=500]
 ....
 (def boxes-per-row 8)
 (defattrs :hex [:hex {:fill "white"}])
-(draw-box "Version" {:span 2 :fill "#ffe8a3"})
+(draw-box "Version"
+  {:span 2 :fill "#ffe8a3"})
 (draw-box "Type" {:span 2 :fill "#a9e3ce"})
 (draw-box "Length" {:span 4 :fill "#b9dfff"})
 (draw-box "Source" {:span 4 :fill "#ffd6cc"})
 (draw-box "Destination" {:span 4 :fill "#ffd6cc"})
 (draw-box "Flags" {:span 2 :fill "#a9e3ce"})
 (draw-box "Checksum" {:span 6 :fill "#b9dfff"})
-(draw-box "Payload: Hello!" {:span 8 :fill "#e4d9ff"})
+(draw-box "Payload: Hello!"
+  {:span 8 :fill "#e4d9ff"})
 ....
 --
 
 [.columns]
 === Pikchr
 
-[.column.is-one-third]
+[.column]
 --
 link:https://pikchr.org/[Pikchr]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, text]
+----
+right
+oval "Idea" fit color white
+arrow color white
+box "Build" fit color white
+arrow color white
+...
+oval "Ship!" fit color white
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [pikchr, width=500]
 ....
 right
 oval "Idea" fit color white
 arrow color white
-box "Prototype" fit color white
+box "Build" fit color white
 arrow color white
 diamond "Works?" fit color white
 arrow "yes" above color white
@@ -778,14 +912,24 @@ arrow from last box.w to 1st box.s color white
 [.columns]
 === Structurizr
 
-[.column.is-one-third]
+[.column]
 --
 link:https://structurizr.com/dsl[Structurizr DSL]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, text]
+----
+model {
+  customer = person "Customer"
+  ...
+  customer -> shop "Orders"
+  shop -> payment "Charges"
+}
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [structurizr]
 ....
@@ -810,14 +954,29 @@ workspace {
 [.columns]
 === WireViz
 
-[.column.is-one-third]
+[.column]
 --
 link:https://github.com/wireviz/WireViz[WireViz]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, yaml]
+----
+connectors:
+  X1:
+    type: USB-A
+    subtype: plug
+    pincount: 4
+...
+connections:
+  -
+    - X1: [1, 2, 3, 4]
+    - W1: [1, 2, 3, 4]
+    - X2: [1, 2, 3, 4]
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [wireviz, width=500]
 ....
@@ -850,14 +1009,25 @@ connections:
 [.columns]
 === Vega
 
-[.column.is-one-third]
+[.column]
 --
 link:https://vega.github.io/vega/[Vega]
 
-Source: `demo.adoc`
+Source excerpt:
+
+[source, json]
+----
+"values": [
+  {
+    "dev": "Alice",
+    "sprint": "S1",
+    "bugs": 12
+  },
+  ...
+----
 --
 
-[.column.is-two-thirds]
+[.column]
 --
 [vega]
 ....
@@ -871,7 +1041,11 @@ Source: `demo.adoc`
   "data": [{
     "name": "table",
     "values": [
-      {"dev": "Alice", "sprint": "S1", "bugs": 12},
+      {
+        "dev": "Alice",
+        "sprint": "S1",
+        "bugs": 12
+      },
       {"dev": "Alice", "sprint": "S2", "bugs": 8},
       {"dev": "Alice", "sprint": "S3", "bugs": 15},
       {"dev": "Bob",   "sprint": "S1", "bugs": 7},
