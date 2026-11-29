@@ -7,6 +7,8 @@
 <script type="text/javascript" src="<%= absolutePath %>libs/reveal.js-plugins/animate/svg.min.js"></script>
 <script type="text/javascript" src="<%= absolutePath %>libs/reveal.js-plugins/animate/plugin.js"></script>
 
+<%- include('highlight-callouts'); -%>
+
 <% if (!isInlined) { %>
 <script>
     Reveal.initialize({
