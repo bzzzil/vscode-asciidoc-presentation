@@ -1,6 +1,9 @@
 import * as assert from "assert";
+import * as fs from "fs";
+import * as path from "path";
 import * as vscode from "vscode";
 import { WebSocket as ClientWebSocket } from "ws";
+import { Container } from "../Container";
 import { isAllowedWebSocketOrigin, parseSlideChangedMessage, RevealServer } from "../RevealServer";
 
 suite("RevealServer Tests", () => {
@@ -57,6 +60,107 @@ suite("RevealServer Tests", () => {
       parseSlideChangedMessage('{"cmd":"slideChanged","slide_h":1,"slide_v":1,"fragment":-2}'),
       undefined,
     );
+  });
+
+  test("serves and exports font icons with locally bundled assets", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Presentation\n:icons: font\n\n== Slide\n\nicon:heart[]\n\nNOTE: Notice\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined);
+    try {
+      await server.ready;
+      const base = server.serverUrl;
+      assert.ok(base);
+      const preview = await (await fetch(base)).text();
+      assert.match(preview, /class="fa fa-heart"/);
+      assert.match(preview, /class="fa fa-info-circle"/);
+      assert.match(preview, /href="libs\/font-awesome\/css\/font-awesome\.css"/);
+
+      const cssResponse = await fetch(`${base}/libs/font-awesome/css/font-awesome.css`);
+      assert.strictEqual(cssResponse.status, 200);
+      assert.match(await cssResponse.text(), /\.fa-heart:before/);
+      const fontResponse = await fetch(`${base}/libs/font-awesome/fonts/fontawesome-webfont.woff2?v=4.7.0`);
+      assert.strictEqual(fontResponse.status, 200);
+      assert.ok((await fontResponse.arrayBuffer()).byteLength > 0);
+
+      const exported = await (await fetch(`${base}/export`)).text();
+      assert.ok(
+        exported.includes(`${extension.extensionPath.replace(/\\/g, "/")}/libs/font-awesome/css/font-awesome.css`),
+      );
+      assert.ok(
+        fs.existsSync(path.join(extension.extensionPath, "libs", "font-awesome", "fonts", "fontawesome-webfont.woff2")),
+      );
+
+      const inlinedSource = await (await fetch(`${base}/export-inlined`)).text();
+      const inlined = await Container.prototype["inline"](inlinedSource);
+      assert.match(inlined, /class="fa fa-heart"/);
+      assert.match(inlined, /\.fa-heart:before/);
+      assert.match(inlined, /data:font\/woff2;base64,/);
+      assert.doesNotMatch(inlined, /fontawesome-webfont\.(woff2?|ttf|eot|svg)/);
+    } finally {
+      server.shutdown();
+    }
+  });
+
+  test("does not load font icons when icons are unset or images", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    for (const attribute of [
+      "",
+      ":icons: image\n",
+    ]) {
+      const document = await vscode.workspace.openTextDocument({
+        language: "asciidoc",
+        content: `= Presentation\n${attribute}\n== Slide\n\nicon:heart[]\n`,
+      });
+      const editor = await vscode.window.showTextDocument(document);
+      const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined);
+      try {
+        await server.ready;
+        const base = server.serverUrl;
+        assert.ok(base);
+        for (const route of [
+          "",
+          "/export",
+          "/export-inlined",
+        ]) {
+          const html = await (await fetch(`${base}${route}`)).text();
+          assert.doesNotMatch(html, /libs\/font-awesome/);
+          assert.match(html, attribute ? /<img[^>]+heart\.png/ : /\[heart&#93;/);
+        }
+      } finally {
+        server.shutdown();
+      }
+    }
+  });
+
+  test("updates font icon assets when the document attribute changes", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Presentation\n\n== Slide\n\nicon:heart[]\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const slides = new RevealSlides(editor);
+    const server = new RevealServer(extension.extensionPath, slides, () => undefined);
+    try {
+      await server.ready;
+      const base = server.serverUrl;
+      assert.ok(base);
+      assert.doesNotMatch(await (await fetch(base)).text(), /libs\/font-awesome/);
+      assert.ok(await editor.edit((edit) => edit.insert(new vscode.Position(1, 0), ":icons: font\n")));
+      slides.update();
+      const preview = await (await fetch(base)).text();
+      assert.match(preview, /libs\/font-awesome/);
+      assert.match(preview, /class="fa fa-heart"/);
+    } finally {
+      server.shutdown();
+    }
   });
 
   test("synchronizes a browser slide change to other connected browsers", async () => {
