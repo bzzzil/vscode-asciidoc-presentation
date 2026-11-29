@@ -22,7 +22,12 @@ export class ContainerManager {
 
   public getOrCreateContainer(editor: vscode.TextEditor) {
     if (!this.editorContainerMap.has(editor.document.uri)) {
-      this.editorContainerMap.set(editor.document.uri, new Container(this.context, editor, this.logger));
+      const container = new Container(this.context, editor, this.logger, () => {
+        if (this.editorContainerMap.get(editor.document.uri) === container) {
+          this.editorContainerMap.delete(editor.document.uri);
+        }
+      });
+      this.editorContainerMap.set(editor.document.uri, container);
     }
     const container = this.editorContainerMap.get(editor.document.uri);
     if (!container) {

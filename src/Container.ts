@@ -12,15 +12,29 @@ export class Container {
   private webviewPanel?: vscode.WebviewPanel;
   private logger: (line: string) => void;
   private disposables: vscode.Disposable[] = [];
-  constructor(context: vscode.ExtensionContext, editor: vscode.TextEditor, logger: (line: string) => void) {
+  constructor(
+    context: vscode.ExtensionContext,
+    editor: vscode.TextEditor,
+    logger: (line: string) => void,
+    private readonly onDispose: () => void = () => undefined,
+  ) {
     this.logger = logger;
     this.revealSlides = new RevealSlides(editor);
-    const remoteControlEnabled = vscode.workspace
+    const remoteControlListen = vscode.workspace
       .getConfiguration("asciiDocPresentation.remoteControl")
-      .get<boolean>("enabled", false);
-    this.server = new RevealServer(context.extensionPath, this.revealSlides, logger, remoteControlEnabled);
+      .get<unknown>("listen", "");
+    this.server = new RevealServer(context.extensionPath, this.revealSlides, logger, remoteControlListen);
     this.disposables.push(vscode.workspace.onDidSaveTextDocument((e) => this.onDidSaveTextDocument(e)));
     this.disposables.push(vscode.workspace.onDidCloseTextDocument((e) => this.onDidCloseTextDocument(e)));
+    void this.server.ready.catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger(`Failed to start presentation server: ${message}`);
+      void vscode.window.showErrorMessage(`Failed to start presentation server: ${message}`);
+      this.disposables.forEach((disposable) => disposable.dispose());
+      this.server.shutdown();
+      this.webviewPanel?.dispose();
+      this.onDispose();
+    });
   }
 
   public onDidSaveTextDocument(e: vscode.TextDocument) {
@@ -40,6 +54,7 @@ export class Container {
 
     this.disposables.forEach((d) => d.dispose());
     this.server.shutdown();
+    this.onDispose();
     this.logger("container disposed");
   }
 
@@ -117,7 +132,13 @@ export class Container {
 
   private async refreshWebview() {
     if (this.webviewPanel) {
-      const browserUrl = await this.getBrowserUrl();
+      let browserUrl: string;
+      try {
+        browserUrl = await this.getBrowserUrl();
+      } catch {
+        // Startup errors are reported by the server readiness handler.
+        return;
+      }
       this.webviewPanel.webview.html = "";
       this.webviewPanel.webview.html = `
                 <style>html, body, iframe { height: 100% }</style>

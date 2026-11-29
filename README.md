@@ -40,9 +40,9 @@ AsciiDoc Presentations requires base extension [AsciiDoc](https://marketplace.vi
 
 ### Remote slide control
 
-To open and control the active presentation from another device on your local network, set `asciiDocPresentation.remoteControl.enabled` to `true`. The extension logs remote presentation URLs in the `asciiDocPresentation` output channel. Open the URL for the host's network interface on the other device; slide navigation is synchronized between connected browsers.
+Remote access is off by default; the preview uses a dynamic port on `127.0.0.1`. To allow another device to view and control a presentation, set `asciiDocPresentation.remoteControl.listen` to the host interface and fixed port, for example `192.168.1.10:3000`. Use `[::1]:3000` for IPv6 or `0.0.0.0:3000` / `[::]:3000` to listen on all interfaces. Open `http://192.168.1.10:3000/` on the other device; slide navigation is synchronized between connected browsers. Hostnames may be used if they resolve to a local interface. The server reports startup and errors in the `asciiDocPresentation` output channel.
 
-Remote access is off by default. When enabled, the presentation server listens on all network interfaces and serves the presentation and files in its document directory. Use this only on a trusted network, and turn it off when remote access is no longer needed. WebSocket connections require the page origin to match the request host, so local DNS hostnames such as `slides.example.test` work without allowing unrelated websites to control slides.
+The configured listener serves the presentation and files in its document directory **without authentication or encryption**. Anyone who can reach it can view and control the presentation; use it only on a trusted network and clear the setting when finished. WebSocket connections require the page origin to match the request host, but this is not authentication. Settings apply when a presentation server is created; close and reopen the document to apply changes. A fixed port can be used by only one presentation server at a time; a conflicting or invalid address prevents that server from starting. The former `asciiDocPresentation.remoteControl.enabled` setting no longer enables remote access.
 
 ### Export to reveal.js html file
 
