@@ -25,8 +25,8 @@ let b = 2; <i class="conum" data-value="2"></i><b>(2)</b></code></pre>
       dom.window.eval(fs.readFileSync(path.join(root, "libs/reveal.js/plugin/highlight.js"), "utf8"));
       const calloutScript = fs
         .readFileSync(path.join(root, "views/highlight-callouts.ejs"), "utf8")
-        .replace(/^<script>\s*/, "")
-        .replace(/\s*<\/script>\s*$/, "");
+        .replace(/^<script\b[^>]*>\s*/i, "")
+        .replace(/\s*<\/script\b[^>]*>\s*$/i, "");
       dom.window.eval(calloutScript);
       dom.window.eval(
         `RevealHighlight().init({
