@@ -26,6 +26,8 @@
 
 // Syntax highlighting theme for code blocks
 :highlightjs-theme: lightfair
+:source-highlighter: highlight.js
+:icons: font
 
 // Presentation title
 = AsciiDoc Presentation Extension
@@ -285,6 +287,40 @@ results in:
    ((fn fibonacci [a b]
         (lazy-cons (+ a b) (fibonacci b (+ a b)))) 0 1)))
 ----
+
+=== Stepped callouts
+
+Advance the presentation to reveal each explanation.
+
+[source, javascript]
+----
+const first = 2; <1>
+const second = 3; <2>
+console.log(first + second); <3>
+----
+[%step]
+<1> Set the first value.
+<2> Set the second value.
+<3> Print their sum.
+
+=== Synchronized code highlighting
+
+Advance to highlight each line alongside its explanation.
+
+[.fragment, javascript, highlight="1|2|3", step=0]
+----
+const first = 2;
+const second = 3;
+console.log(first + second);
+----
+[.fragment, data-fragment-index=0]
+Set the first value.
+
+[.fragment, data-fragment-index=1]
+Set the second value.
+
+[.fragment, data-fragment-index=2]
+Print their sum.
 
 == Some other features
 
