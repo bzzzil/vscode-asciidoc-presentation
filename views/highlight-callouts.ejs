@@ -1,0 +1,50 @@
+<script>
+    // Highlight.js 11 removes embedded HTML; restore Asciidoctor's callout markers afterward.
+    const calloutsByCode = new WeakMap();
+    RevealHighlight().hljs.addPlugin({
+        'before:highlightElement': ({ el }) => {
+            if (el.dataset.highlighted || !el.hasAttribute('data-noescape')) return;
+            const callouts = [];
+            el.querySelectorAll('i.conum[data-value]').forEach((icon) => {
+                const fallback = icon.nextSibling;
+                if (!fallback || fallback.nodeName !== 'B' || fallback.textContent !== `(${icon.dataset.value})`) return;
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                range.setEndBefore(icon);
+                callouts.push({ offset: range.toString().length, icon, fallback });
+                fallback.replaceWith(document.createTextNode(fallback.textContent));
+                icon.remove();
+            });
+            if (callouts.length) calloutsByCode.set(el, callouts);
+        },
+        'after:highlightElement': ({ el }) => {
+            const callouts = calloutsByCode.get(el);
+            if (!callouts) return;
+            callouts.reverse().forEach(({ offset, icon, fallback }) => {
+                const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                let position = 0;
+                let start;
+                let end;
+                while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    const next = position + node.length;
+                    if (!start && offset <= next) start = { node, offset: offset - position };
+                    if (offset + fallback.textContent.length <= next) {
+                        end = { node, offset: offset + fallback.textContent.length - position };
+                        break;
+                    }
+                    position = next;
+                }
+                if (!start || !end) throw new Error('Unable to restore highlighted callout');
+                const range = document.createRange();
+                range.setStart(start.node, start.offset);
+                range.setEnd(end.node, end.offset);
+                range.deleteContents();
+                const marker = document.createDocumentFragment();
+                marker.append(icon, fallback);
+                range.insertNode(marker);
+            });
+            calloutsByCode.delete(el);
+        }
+    });
+</script>
