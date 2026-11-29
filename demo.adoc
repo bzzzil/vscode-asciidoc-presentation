@@ -834,14 +834,14 @@ link:https://github.com/Deep-Symmetry/bytefield-svg[ByteField] byte-level field 
 ----
 [bytefield]
 ....
-(def boxes-per-row 16)
+(def boxes-per-row 8)
 (draw-column-headers)
-(draw-box "Magic" {:span 4})
-(draw-box "Version" {:span 2})
-(draw-box "Flags" {:span 2})
-(draw-box "Length" {:span 8})
-(draw-box "Timestamp" {:span 8})
-(draw-box "Checksum" {:span 8})
+(draw-box "Magic" {:span 2})
+(draw-box "Ver" {:span 1})
+(draw-box "Flg" {:span 1})
+(draw-box "Length" {:span 4})
+(draw-box "Timestamp" {:span 4})
+(draw-box "Checksum" {:span 4})
 ....
 ----
 --
@@ -850,14 +850,14 @@ link:https://github.com/Deep-Symmetry/bytefield-svg[ByteField] byte-level field 
 --
 [bytefield]
 ....
-(def boxes-per-row 16)
+(def boxes-per-row 8)
 (draw-column-headers)
-(draw-box "Magic" {:span 4})
-(draw-box "Version" {:span 2})
-(draw-box "Flags" {:span 2})
-(draw-box "Length" {:span 8})
-(draw-box "Timestamp" {:span 8})
-(draw-box "Checksum" {:span 8})
+(draw-box "Magic" {:span 2})
+(draw-box "Ver" {:span 1})
+(draw-box "Flg" {:span 1})
+(draw-box "Length" {:span 4})
+(draw-box "Timestamp" {:span 4})
+(draw-box "Checksum" {:span 4})
 ....
 --
 
