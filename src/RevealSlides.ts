@@ -18,6 +18,7 @@ export type AsciidocAttributes = {
   authors: string;
   revDate: string;
   imageDir: string;
+  icons: string | undefined;
   revealJsTheme: string;
   revealJsCustomTheme: string | undefined;
   revealJsSlideNumber: string;
@@ -66,6 +67,7 @@ export type RevealConfiguration = {
   controlsBackArrows: string;
   progress: string;
   highlightJsThemeCss: string;
+  fontIcons: boolean;
   isInlined: boolean;
   transition: string;
   transitionSpeed: string;
@@ -146,6 +148,7 @@ export class RevealSlides {
       ...accessor.getFullAttributes(),
       title: accessor.getTitle(),
       imageDir: accessor.getAttributeOrDefault("imagesDir", ""),
+      icons: accessor.getAttributeOrDefault("icons", undefined),
       revealJsTheme: accessor.getAttributeOrDefault("revealjs_theme", undefined),
       revealJsCustomTheme: accessor.getAttributeOrDefault("revealjs_customTheme", undefined),
       revealJsCenter: accessor.getAttributeOrDefault("revealjs_center", "true"),
@@ -198,6 +201,7 @@ export class RevealSlides {
         : undefined,
       customThemeCss: asciidocAttributes.revealJsCustomTheme,
       highlightJsThemeCss: `libs/highlight.js/styles/${asciidocAttributes.highlightJsTheme}.css`,
+      fontIcons: asciidocAttributes.icons === "font",
       transition: asciidocAttributes.revealJsTransition,
       transitionSpeed: asciidocAttributes.revealJsTransitionSpeed,
       backgroundTransition: asciidocAttributes.revealJsBackgroundTransition,

@@ -54,6 +54,8 @@ Export your slides into a html file which will work locally on your computer (co
 
 Export your slides into an inlined html file which will work everywhere (containing all required scripts, styles and images).
 
+Presentations with `:icons: font` use the bundled Font Awesome 4.7 icons, including in inlined exports.
+
 #### restraints
 
 Inlining currently breaks the following plugins:
