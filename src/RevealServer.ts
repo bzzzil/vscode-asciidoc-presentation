@@ -1,5 +1,5 @@
 import * as http from "http";
-import * as os from "os";
+import * as net from "net";
 
 import express = require("express");
 
@@ -19,6 +19,44 @@ type SlideChangedMessage = {
   slide_v: number;
   fragment?: number;
 };
+
+export function parseListenAddress(value: unknown):
+  | {
+      host: string;
+      port: number;
+    }
+  | undefined {
+  if (value === "") {
+    return undefined;
+  }
+  const invalid = () =>
+    new Error("Invalid asciiDocPresentation.remoteControl.listen; expected host:port with a port from 1 to 65535.");
+  if (typeof value !== "string") {
+    throw invalid();
+  }
+  const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(value);
+  if (!match) {
+    throw invalid();
+  }
+  const host = match[1] ?? match[2];
+  const port = Number(match[3]);
+  const validHostname =
+    host.length <= 253 &&
+    !/^[\d.]+$/.test(host) &&
+    host.split(".").every((label) => /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(label));
+  if (
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535 ||
+    (match[1] ? net.isIP(host) !== 6 || host.includes("%") : net.isIP(host) !== 4 && !validHostname)
+  ) {
+    throw invalid();
+  }
+  return {
+    host,
+    port,
+  };
+}
 
 export function isAllowedWebSocketOrigin(origin: string | undefined, host: string | undefined) {
   if (!origin || !host) {
@@ -83,7 +121,6 @@ export class RevealServer {
   private readonly websocketServer: WebSocketServer;
   private readonly websocketPath: string = "/refresh";
   private readonly _ready: Promise<void>;
-  private readonly remoteControlEnabled: boolean;
   private logger: (line: string) => void;
   private revealSlides: RevealSlides;
   private currentSlide?: SlideChangedMessage;
@@ -92,12 +129,11 @@ export class RevealServer {
     extensionPath: string,
     revealSlides: RevealSlides,
     logger: (line: string) => void,
-    remoteControlEnabled = false,
+    remoteControlListen: unknown = "",
   ) {
     this.revealSlides = revealSlides;
     this.extensionPath = extensionPath;
     this.logger = logger;
-    this.remoteControlEnabled = remoteControlEnabled;
     this.app = express();
     this.ejs = ejs;
 
@@ -204,13 +240,16 @@ export class RevealServer {
     });
 
     this._ready = new Promise((resolve, reject) => {
+      const listenAddress = parseListenAddress(remoteControlListen);
       this.server.once("error", reject);
-      this.server.listen(0, this.remoteControlEnabled ? "0.0.0.0" : "127.0.0.1", () => {
+      this.server.listen(listenAddress?.port ?? 0, listenAddress?.host ?? "127.0.0.1", () => {
         this.server.off("error", reject);
         logger(`asciidoc presentation server started at ${this.serverUrl}`);
-        if (this.remoteControlEnabled) {
-          logger("Remote access is enabled. Devices on the local network can view and control this presentation.");
-          this.logRemotePreviewUrls();
+        if (listenAddress) {
+          logger(`Remote listener configured at ${remoteControlListen}. Access is not authenticated.`);
+          if (listenAddress.host === "0.0.0.0" || listenAddress.host === "::") {
+            logger(`Use a reachable address of this host with port ${listenAddress.port} for remote access.`);
+          }
         }
         resolve();
       });
@@ -255,31 +294,6 @@ export class RevealServer {
     });
   }
 
-  private logRemotePreviewUrls() {
-    const address = this.server.address();
-    if (!address || typeof address === "string") {
-      return;
-    }
-
-    const slideId = this.revealSlides.currentSlideId;
-    const slideHash = slideId ? `/${encodeURIComponent(slideId)}` : "/";
-    const networkInterfaces = os.networkInterfaces();
-    let loggedUrl = false;
-    for (const interfaceName of Object.keys(networkInterfaces)) {
-      const addresses = networkInterfaces[interfaceName] ?? [];
-      for (const networkAddress of addresses) {
-        if (networkAddress.family === "IPv4" && !networkAddress.internal) {
-          this.logger(`Remote presentation URL: http://${networkAddress.address}:${address.port}/#${slideHash}`);
-          loggedUrl = true;
-        }
-      }
-    }
-
-    if (!loggedUrl) {
-      this.logger("No non-loopback IPv4 addresses found for remote presentation access.");
-    }
-  }
-
   public get serverUrl() {
     const addr = this.server.address();
     if (!addr) {
@@ -288,8 +302,11 @@ export class RevealServer {
     if (typeof addr === "string") {
       return addr;
     }
-    if (addr.address === "::" || addr.address === "0.0.0.0") {
-      return `http://localhost:${addr.port}`;
+    if (addr.address === "::") {
+      return `http://[::1]:${addr.port}`;
+    }
+    if (addr.address === "0.0.0.0") {
+      return `http://127.0.0.1:${addr.port}`;
     }
 
     if (addr.family === "IPv6") {

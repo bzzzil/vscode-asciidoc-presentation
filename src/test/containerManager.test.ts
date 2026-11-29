@@ -1,4 +1,5 @@
 import * as assert from "assert";
+import * as net from "net";
 import * as vscode from "vscode";
 
 suite("ContainerManager Tests", function () {
@@ -68,5 +69,42 @@ suite("ContainerManager Tests", function () {
 
     const container = containerManager.getOrCreateContainer(editor);
     assert.strictEqual(container.hasWebviewPanel(), false, "Expected no webview panel on freshly created container");
+  });
+
+  test("uses the configured listener and applies changes after the document is closed", async () => {
+    const config = vscode.workspace.getConfiguration("asciiDocPresentation.remoteControl");
+    const previous = config.inspect<string>("listen")?.globalValue;
+    const reservation = net.createServer();
+    await new Promise<void>((resolve, reject) => {
+      reservation.once("error", reject);
+      reservation.listen(0, "127.0.0.1", resolve);
+    });
+    const address = reservation.address();
+    assert.ok(address && typeof address !== "string");
+    await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
+
+    const doc = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Listener\n",
+    });
+    const editor = await vscode.window.showTextDocument(doc);
+    let container: import("../Container").Container | undefined;
+    try {
+      await config.update("listen", `127.0.0.1:${address.port}`, vscode.ConfigurationTarget.Global);
+      container = containerManager.getOrCreateContainer(editor);
+      assert.ok(container);
+      assert.match(await container.getBrowserUrl(), new RegExp(`^http://127\\.0\\.0\\.1:${address.port}/#/`));
+      container.onDidCloseTextDocument(doc);
+
+      await config.update("listen", "", vscode.ConfigurationTarget.Global);
+      const replacement = containerManager.getOrCreateContainer(editor);
+      assert.notStrictEqual(replacement, container);
+      container = replacement;
+      assert.ok(container);
+      assert.match(await container.getBrowserUrl(), /^http:\/\/127\.0\.0\.1:\d+\/#\//);
+    } finally {
+      container?.onDidCloseTextDocument(doc);
+      await config.update("listen", previous, vscode.ConfigurationTarget.Global);
+    }
   });
 });
