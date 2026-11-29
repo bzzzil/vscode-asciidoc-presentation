@@ -1,0 +1,25 @@
+.reveal .diagram-demo .slide-content > .column {
+    min-width: 0;
+}
+
+.reveal .diagram-demo .column p {
+    font-size: 0.65em;
+    line-height: 1.25;
+}
+
+.reveal .diagram-demo pre {
+    width: 100%;
+    font-size: 0.4em;
+}
+
+.reveal .diagram-demo pre code {
+    max-height: none;
+}
+
+.reveal .diagram-demo .column .kroki img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 400px;
+    object-fit: contain;
+}

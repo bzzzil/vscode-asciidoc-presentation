@@ -1,6 +1,7 @@
 // Presentation theme to use
 // Themes provided: beige, black, black-contrast, blood, dracula, league, moon, night, serif, simple, sky, solarized, white, white-contrast
 :revealjs_theme: moon
+:revealjs_customTheme: media/demo-diagrams.css
 
 // For custom themes, provide path to CSS file relative to the document:
 // :revealjs_customTheme: custom.css
@@ -157,7 +158,7 @@ or
 [transition=concave,transition-speed=slow]
 --
 
-[.columns]
+[.columns.diagram-demo]
 == PlantUML
 
 [.column]
@@ -166,10 +167,12 @@ or
 ----
 [plantuml]
 ....
+hide footbox
 actor Alice
 database Git
 Git -> Alice: Pull
-Alice -[#red]> Git: Push
+Alice -> Alice: Work
+Alice -[#red]> Git  : Push
 ....
 ----
 --
@@ -187,7 +190,7 @@ Alice -[#red]> Git  : Push
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === Graphviz
 
 [.column]
@@ -200,7 +203,12 @@ link:https://graphviz.org/[Graphviz] DOT-language graphs
 ....
 digraph G {
   rankdir=LR
-  A -> B -> C
+  node [style=rounded]
+  Idea [shape=box]
+  Review [shape=diamond, style=filled,
+          fillcolor=gold]
+  Ship [shape=box]
+  Idea -> Review -> Ship
 }
 ....
 ----
@@ -210,18 +218,19 @@ digraph G {
 --
 [graphviz]
 ....
-digraph foo {
-  rankdir=LR;
+digraph G {
+  rankdir=LR
   node [style=rounded]
-  node1 [shape=box]
-  node2 [fillcolor=yellow, style="rounded,filled", shape=diamond]
-  node3 [shape=record, label="{ a | b | c }"]
-  node1 -> node2 -> node3
+  Idea [shape=box]
+  Review [shape=diamond, style=filled,
+          fillcolor=gold]
+  Ship [shape=box]
+  Idea -> Review -> Ship
 }
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === Mermaid
 
 [.column]
@@ -232,10 +241,15 @@ link:https://mermaid.js.org/[Mermaid.js] diagrams as text
 ----
 [mermaid]
 ....
+%%{init: {'theme':'neutral'}}%%
 gitGraph
-  commit id:"1"
+  commit id:"start"
   branch feature
-  commit id:"2"
+  commit id:"build"
+  commit id:"test"
+  checkout main
+  commit id:"release"
+  merge feature
 ....
 ----
 --
@@ -244,22 +258,19 @@ gitGraph
 --
 [mermaid]
 ....
-%%{init: { 'logLevel': 'debug', 'theme': 'neutral', 'gitGraph': {'rotateCommitLabel': false}} }%%
-   gitGraph
-       commit id:"1"
-       commit id:"2"
-       commit id:"3"
-       branch feature
-       commit id:"4"
-       commit id:"5"
-       checkout main
-       commit id:"6"
-       commit id:"7"
-       cherry-pick id:"4"
+%%{init: {'theme':'neutral'}}%%
+gitGraph
+  commit id:"start"
+  branch feature
+  commit id:"build"
+  commit id:"test"
+  checkout main
+  commit id:"release"
+  merge feature
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === Ditaa
 
 [.column]
@@ -270,9 +281,16 @@ link:https://ditaa.sourceforge.net/[Ditaa] ASCII art to diagrams
 ----
 [ditaa]
 ....
-+-------+   +--------+
-| write +-->| deploy |
-+-------+   +--------+
++--------+     +--------+
+|  write | --> | deploy |
+|  code  |     |        |
++---+----+     +---+----+
+    ^               |
+    |               v
+    |          +--------+
+    +----------| fix    |
+               | bugs   |
+               +--------+
 ....
 ----
 --
@@ -294,7 +312,7 @@ link:https://ditaa.sourceforge.net/[Ditaa] ASCII art to diagrams
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === WaveDrom
 
 [.column]
@@ -306,8 +324,12 @@ link:https://wavedrom.com/[WaveDrom] digital timing diagrams
 [wavedrom]
 ....
 { signal: [
-  { name: "clk", wave: "p...." },
-  { name: "req", wave: "0.1.0" }
+  { name: "clk",     wave: "p.....|..." },
+  { name: "Data",    wave: "x.345x|=.x",
+    data: ["head", "body", "tail", "data"] },
+  { name: "Request", wave: "0.1..0|1.0" },
+  {},
+  { name: "Ack",     wave: "1.....|01." }
 ]}
 ....
 ----
@@ -328,7 +350,7 @@ link:https://wavedrom.com/[WaveDrom] digital timing diagrams
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === Nomnoml
 
 [.column]
@@ -339,8 +361,18 @@ link:https://www.nomnoml.com/[Nomnoml] casual class diagrams
 ----
 [nomnoml]
 ....
+#stroke: #a86128
+#font: 14
+[<abstract>Cat|
+  name: Whiskers
+  mood: indifferent
+] - nibbles -> [Keyboard]
 [Cat] - ignores -> [Human]
-[Human] - feeds -> [Cat]
+[Human|
+  name: Developer
+] - feeds -> [Cat]
+[Human] - buys -> [Cat Toys]
+[Cat] - ignores -> [Cat Toys]
 ....
 ----
 --
@@ -364,7 +396,7 @@ link:https://www.nomnoml.com/[Nomnoml] casual class diagrams
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === D2
 
 [.column]
@@ -375,10 +407,15 @@ link:https://d2lang.com/[D2] modern diagramming language
 ----
 [d2]
 ....
-user -> api: request
-api -> db: query
-db -> api: result
-api -> user: response
+user: User {shape: person}
+api: REST API {shape: hexagon}
+db: PostgreSQL {shape: cylinder}
+cache: Redis {shape: cylinder}
+
+direction: right
+user -> api: "POST /order"
+api -> cache: "check"
+api -> db: "save order"
 ....
 ----
 --
@@ -392,39 +429,24 @@ api: REST API {shape: hexagon}
 db: PostgreSQL {shape: cylinder}
 cache: Redis {shape: cylinder}
 
+direction: right
 user -> api: "POST /order"
-api -> cache: "check cache"
-cache -> api: "miss!"
-api -> db: "INSERT order"
-db -> api: "ok"
-api -> user: "202 Accepted"
+api -> cache: "check"
+api -> db: "save order"
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === BPMN
 
-[.column]
+[.column.is-one-third]
 --
 link:https://www.omg.org/spec/BPMN/2.0/[BPMN 2.0] business process diagrams
 
-[source, asciidoc]
-----
-[bpmn]
-....
-<?xml version="1.0"?>
-<definitions ...>
-  <process id="p">
-    <startEvent id="s"/>
-    <task id="t" name="Work"/>
-    <endEvent id="e"/>
-  </process>
-</definitions>
-....
-----
+Full diagram source is in `demo.adoc`.
 --
 
-[.column]
+[.column.is-two-thirds]
 --
 [bpmn]
 ....
@@ -460,7 +482,7 @@ link:https://www.omg.org/spec/BPMN/2.0/[BPMN 2.0] business process diagrams
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === C4PlantUML
 
 [.column]
@@ -473,9 +495,15 @@ link:https://github.com/plantuml-stdlib/C4-PlantUML[C4-PlantUML] architecture di
 ....
 @startuml
 !include <C4/C4_Context>
-Person(user, "User")
+
+Person(user, "Shopper")
 System(shop, "Online Shop")
-Rel(user, shop, "Uses")
+System_Ext(payment, "Payments")
+System_Ext(email, "Email")
+
+Rel(user, shop, "Places order")
+Rel(shop, payment, "Charges card")
+Rel(shop, email, "Sends receipt")
 @enduml
 ....
 ----
@@ -488,19 +516,19 @@ Rel(user, shop, "Uses")
 @startuml
 !include <C4/C4_Context>
 
-Person(user, "User", "An online shopper")
-System(shop, "Online Shop", "Sells everything")
-System_Ext(payment, "Payment Gateway", "Charges cards")
-System_Ext(email, "Email System", "Sends receipts")
+Person(user, "Shopper")
+System(shop, "Online Shop")
+System_Ext(payment, "Payments")
+System_Ext(email, "Email")
 
-Rel(user, shop, "Browses and orders")
-Rel(shop, payment, "Charges card via")
-Rel(shop, email, "Sends confirmation via")
+Rel(user, shop, "Places order")
+Rel(shop, payment, "Charges card")
+Rel(shop, email, "Sends receipt")
 @enduml
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === BlockDiag
 
 [.column]
@@ -512,8 +540,12 @@ link:http://blockdiag.com/[BlockDiag] simple block diagrams
 [blockdiag]
 ....
 blockdiag {
-  Dough -> Oven -> Pizza
-  Sauce -> Oven
+  Dough [color = "#ffd700"];
+  Sauce [color = "#ff6347"];
+  Oven    [color = "#ff8c00", shape = roundedbox];
+  Pizza [color = "#ff6347"];
+  Dough -> Oven -> Pizza;
+  Sauce -> Oven;
 }
 ....
 ----
@@ -524,42 +556,27 @@ blockdiag {
 [blockdiag]
 ....
 blockdiag {
-  Dough   [color = "#ffd700"];
-  Sauce   [color = "#ff6347"];
-  Cheese  [color = "#fffacd"];
+  Dough [color = "#ffd700"];
+  Sauce [color = "#ff6347"];
   Oven    [color = "#ff8c00", shape = roundedbox];
-  Pizza   [color = "#ff6347"];
-  Box     [color = "#deb887"];
-  Customer [color = "#90ee90", shape = roundedbox];
-
-  Dough  -> Oven;
-  Sauce  -> Oven;
-  Cheese -> Oven;
-  Oven   -> Pizza -> Box -> Customer;
+  Pizza [color = "#ff6347"];
+  Dough -> Oven -> Pizza;
+  Sauce -> Oven;
 }
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === SeqDiag
 
-[.column]
+[.column.is-one-third]
 --
 link:http://blockdiag.com/en/seqdiag/[SeqDiag] sequence diagrams
 
-[source, asciidoc]
-----
-[seqdiag]
-....
-seqdiag {
-  Dev -> GPT -> SO;
-  SO --> GPT --> Dev;
-}
-....
-----
+Full diagram source is in `demo.adoc`.
 --
 
-[.column]
+[.column.is-two-thirds]
 --
 [seqdiag]
 ....
@@ -573,7 +590,7 @@ seqdiag {
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === NwDiag
 
 [.column]
@@ -585,9 +602,16 @@ link:http://blockdiag.com/en/nwdiag/[NwDiag] network diagrams
 [nwdiag]
 ....
 nwdiag {
-  network internet { Router; }
+  network internet {
+    address = "8.8.x.x/16";
+    Router   [address = "8.8.8.8, 203.0.113.1"];
+  }
   network home {
-    Router; Laptop; Phone;
+    address = "192.168.1.x/24";
+    Router   [address = "192.168.1.1"];
+    Laptop   [address = "192.168.1.10"];
+    Phone    [address = "192.168.1.11"];
+    "Smart TV" [address = "192.168.1.12"];
   }
 }
 ....
@@ -614,7 +638,7 @@ nwdiag {
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === RackDiag
 
 [.column]
@@ -628,8 +652,10 @@ link:http://blockdiag.com/en/nwdiag/rackdiag-demo.html[RackDiag] server rack dia
 rackdiag {
   8U;
   1: UPS [2U];
-  3: Switch;
-  4: Web Server [3U];
+  3: Patch Panel;
+  4: Switch;
+  5: Web Server [2U];
+  7: Database [2U];
 }
 ....
 ----
@@ -640,20 +666,17 @@ rackdiag {
 [rackdiag]
 ....
 rackdiag {
-  16U;
-  1: UPS 2000VA [2U];
+  8U;
+  1: UPS [2U];
   3: Patch Panel;
-  4: Switch 24-Port;
-  5: Web Server [3U];
-  8: Database Server [3U];
-  11: Cache Redis [3U];
-  14: Spare [2U];
-  16: Temperature Sensor;
+  4: Switch;
+  5: Web Server [2U];
+  7: Database [2U];
 }
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === PacketDiag
 
 [.column]
@@ -665,10 +688,13 @@ link:http://blockdiag.com/en/nwdiag/packetdiag-demo.html[PacketDiag] packet head
 [packetdiag]
 ....
 packetdiag {
-  colwidth = 32;
-  0-15: Src Port;
-  16-31: Dst Port;
-  32-63: Seq Number;
+  colwidth = 16;
+  node_height = 48;
+  0-7: Version;
+  8-15: Flags;
+  16-31: Length;
+  32-63: Sequence Number;
+  64-95: Payload;
 }
 ....
 ----
@@ -679,49 +705,28 @@ packetdiag {
 [packetdiag]
 ....
 packetdiag {
-  colwidth = 32;
-  node_height = 72;
-  0-15:   Source Port;
-  16-31:  Destination Port;
-  32-63:  Sequence Number;
-  64-95:  Acknowledgment Number;
-  96-99:  Data Offset;
-  100-105: Reserved;
-  106:    URG;
-  107:    ACK;
-  108:    PSH;
-  109:    RST;
-  110:    SYN;
-  111:    FIN;
-  112-127: Window Size;
-  128-143: Checksum;
-  144-159: Urgent Pointer;
+  colwidth = 16;
+  node_height = 48;
+  0-7: Version;
+  8-15: Flags;
+  16-31: Length;
+  32-63: Sequence Number;
+  64-95: Payload;
 }
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === ERD
 
-[.column]
+[.column.is-one-third]
 --
 link:https://github.com/nicowillis/erd[erd] entity-relationship diagrams
 
-[source, asciidoc]
-----
-[erd]
-....
-[Developer] *id name
-[Project]   *id title +developer_id
-[Bug]       *id description +project_id
-
-Developer 1--* Project
-Project   1--* Bug
-....
-----
+Full diagram source is in `demo.adoc`.
 --
 
-[.column]
+[.column.is-two-thirds]
 --
 [erd]
 ....
@@ -747,7 +752,7 @@ Project   1--* Bug
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === DBML
 
 [.column]
@@ -760,12 +765,13 @@ link:https://dbml.dbdiagram.io/[DBML] database schema as code
 ....
 Table users {
   id integer [pk]
-  username varchar
+  name varchar
 }
-Table posts {
+
+Table orders {
   id integer [pk]
-  author_id integer
-  [ref: > users.id]
+  user_id integer [ref: > users.id]
+  total decimal
 }
 ....
 ----
@@ -776,49 +782,29 @@ Table posts {
 [dbml]
 ....
 Table users {
-  id         integer   [pk, increment]
-  username   varchar   [unique, not null]
-  email      varchar   [unique, not null]
-  created_at timestamp [default: `now()`]
+  id integer [pk]
+  name varchar
 }
 
-Table posts {
-  id         integer   [pk, increment]
-  title      varchar   [not null]
-  author_id  integer   [ref: > users.id]
-  likes      integer   [default: 0]
-  created_at timestamp [default: `now()`]
-}
-
-Table follows {
-  follower_id  integer [ref: > users.id]
-  following_id integer [ref: > users.id]
-  indexes {
-    (follower_id, following_id) [pk]
-  }
+Table orders {
+  id integer [pk]
+  user_id integer [ref: > users.id]
+  total decimal
 }
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === SVGBob
 
-[.column]
+[.column.is-one-third]
 --
 link:https://ivanceras.github.io/svgbob-editor/[SVGBob] ASCII art to clean SVG
 
-[source, asciidoc]
-----
-[svgbob]
-....
-.---------.   .---------.   .---------.
-| Browser +-->+   API   +-->+   DB    |
-'---------'   '---------'   '---------'
-....
-----
+Full diagram source is in `demo.adoc`.
 --
 
-[.column]
+[.column.is-two-thirds]
 --
 [svgbob]
 ....
@@ -837,7 +823,7 @@ link:https://ivanceras.github.io/svgbob-editor/[SVGBob] ASCII art to clean SVG
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === ByteField
 
 [.column]
@@ -848,11 +834,14 @@ link:https://github.com/Deep-Symmetry/bytefield-svg[ByteField] byte-level field 
 ----
 [bytefield]
 ....
-(set-options! {:bits-per-row 32})
+(def boxes-per-row 16)
 (draw-column-headers)
-(draw-box "Version" {:span 4})
-(draw-box "IHL"     {:span 4})
-(draw-box "Length"  {:span 16})
+(draw-box "Magic" {:span 4})
+(draw-box "Version" {:span 2})
+(draw-box "Flags" {:span 2})
+(draw-box "Length" {:span 8})
+(draw-box "Timestamp" {:span 8})
+(draw-box "Checksum" {:span 8})
 ....
 ----
 --
@@ -861,25 +850,18 @@ link:https://github.com/Deep-Symmetry/bytefield-svg[ByteField] byte-level field 
 --
 [bytefield]
 ....
-(set-options! {:bits-per-row 32})
+(def boxes-per-row 16)
 (draw-column-headers)
-(draw-box "Version"            {:span 4})
-(draw-box "IHL"                {:span 4})
-(draw-box "DSCP"               {:span 6})
-(draw-box "ECN"                {:span 2})
-(draw-box "Total Length"       {:span 16})
-(draw-box "Identification"     {:span 16})
-(draw-box "Flags"              {:span 3})
-(draw-box "Fragment Offset"    {:span 13})
-(draw-box "TTL"                {:span 8})
-(draw-box "Protocol"           {:span 8})
-(draw-box "Header Checksum"    {:span 16})
-(draw-box "Source Address"     {:span 32})
-(draw-box "Destination Address" {:span 32})
+(draw-box "Magic" {:span 4})
+(draw-box "Version" {:span 2})
+(draw-box "Flags" {:span 2})
+(draw-box "Length" {:span 8})
+(draw-box "Timestamp" {:span 8})
+(draw-box "Checksum" {:span 8})
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === Pikchr
 
 [.column]
@@ -890,9 +872,17 @@ link:https://pikchr.org/[Pikchr] lightweight diagram scripting
 ----
 [pikchr]
 ....
-box "Idea" fit
+right
+oval "Idea" fit
 arrow
-box "Code" fit
+box "Prototype" fit
+arrow
+diamond "Works?" fit
+arrow "yes" aligned
+oval "Ship!" fit
+arrow from last diamond.s down "no" aligned
+box "Revise" fit
+arrow from last box.w to 1st box.s
 ....
 ----
 --
@@ -901,109 +891,63 @@ box "Code" fit
 --
 [pikchr]
 ....
-down
+right
 oval "Idea" fit
-arrow
-box "Research" fit
 arrow
 box "Prototype" fit
 arrow
-diamond "Users love it?" fit
-arrow right "yes" aligned
-oval "Ship It!" fit
-arrow from last diamond.s down
-box "Pivot" fit
-arrow to 2nd box.s
+diamond "Works?" fit
+arrow "yes" aligned
+oval "Ship!" fit
+arrow from last diamond.s down "no" aligned
+box "Revise" fit
+arrow from last box.w to 1st box.s
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === Structurizr
 
-[.column]
+[.column.is-one-third]
 --
 link:https://structurizr.com/dsl[Structurizr DSL] C4 architecture diagrams
 
-[source, asciidoc]
-----
+Full diagram source is in `demo.adoc`.
+--
+
+[.column.is-two-thirds]
+--
 [structurizr]
 ....
 workspace {
   model {
-    user = person "User"
-    sys  = softwareSystem "Sys"
-    user -> sys "Uses"
+    customer = person "Customer"
+    shop = softwareSystem "Coffee Shop"
+    payment = softwareSystem "Payments"
+    customer -> shop "Orders"
+    shop -> payment "Charges"
   }
   views {
-    systemContext sys { include * }
-  }
-}
-....
-----
---
-
-[.column]
---
-[structurizr]
-....
-workspace "Coffee Shop" "System landscape" {
-  model {
-    customer = person "Customer" "Wants coffee badly"
-
-    coffeeShop = softwareSystem "Coffee Shop System" {
-      pos       = container "Point of Sale"
-      inventory = container "Inventory"
-      loyalty   = container "Loyalty App"
-    }
-
-    payment = softwareSystem "Payment Gateway" "External"
-
-    customer  -> pos       "Orders at"
-    customer  -> loyalty   "Checks points in"
-    pos       -> inventory "Updates stock in"
-    pos       -> payment   "Processes payment via"
-  }
-
-  views {
-    systemContext coffeeShop {
+    systemContext shop {
       include *
-      autoLayout lr
+      autoLayout tb
     }
   }
 }
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === WireViz
 
-[.column]
+[.column.is-one-third]
 --
 link:https://github.com/wireviz/WireViz[WireViz] cable and harness diagrams
 
-[source, asciidoc]
-----
-[wireviz]
-....
-connectors:
-  X1:
-    type: USB-A
-    pincount: 4
-    pinlabels: [VBUS, D-, D+, GND]
-cables:
-  W1:
-    wirecount: 4
-    colors: [RD, WH, GN, BK]
-connections:
-  -
-    - [X1, [1, 2, 3, 4]]
-    - [W1, [1, 2, 3, 4]]
-    - [X2, [1, 2, 3, 4]]
-....
-----
+Full diagram source is in `demo.adoc`.
 --
 
-[.column]
+[.column.is-two-thirds]
 --
 [wireviz]
 ....
@@ -1023,38 +967,27 @@ cables:
   W1:
     wirecount: 4
     colors: [RD, WH, GN, BK]
-    notes: "Charging cable -- not for data!"
+    notes: "USB cable"
 
 connections:
   -
-    - [X1, [1, 2, 3, 4]]
-    - [W1, [1, 2, 3, 4]]
-    - [X2, [1, 2, 3, 4]]
+    - X1: [1, 2, 3, 4]
+    - W1: [1, 2, 3, 4]
+    - X2: [1, 2, 3, 4]
 ....
 --
 
-[.columns]
+[.columns.diagram-demo]
 === Vega
 
-[.column]
+[.column.is-one-third]
 --
 link:https://vega.github.io/vega/[Vega] full visualization grammar
 
-[source, asciidoc]
-----
-[vega]
-....
-{
-  "$schema": "...vega/v5.json",
-  "data": [{"name": "table",
-    "values": [...]}],
-  "marks": [{"type": "rect", ...}]
-}
-....
-----
+Full diagram source is in `demo.adoc`.
 --
 
-[.column]
+[.column.is-two-thirds]
 --
 [vega]
 ....
