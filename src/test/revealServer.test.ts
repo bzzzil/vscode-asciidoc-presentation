@@ -69,7 +69,7 @@ suite("RevealServer Tests", () => {
     const document = await vscode.workspace.openTextDocument({
       language: "asciidoc",
       content:
-        "= Presentation\n:icons: font\n\n== Slide\n\nicon:heart[] icon:github[] icon:github[set=fab]\n\nNOTE: Notice\n",
+        "= Presentation\n:icons: font\n\n== Slide\n\nicon:heart[] icon:github[] icon:github[set=fab] icon:calendar-o[]\n\nNOTE: Notice\n",
     });
     const editor = await vscode.window.showTextDocument(document);
     const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined);
@@ -82,15 +82,18 @@ suite("RevealServer Tests", () => {
       assert.match(preview, /class="fa fa-info-circle"/);
       assert.match(preview, /class="fa fa-github"/);
       assert.match(preview, /class="fab fa-github"/);
+      assert.match(preview, /class="fa fa-calendar-o"/);
       assert.match(preview, /href="libs\/font-awesome\/css\/all\.min\.css"/);
       assert.match(preview, /href="libs\/font-awesome\/css\/v4-shims\.min\.css"/);
 
       const cssResponse = await fetch(`${base}/libs/font-awesome/css/all.min.css`);
       assert.strictEqual(cssResponse.status, 200);
-      assert.match(await cssResponse.text(), /\.fa-heart:before/);
+      assert.match(await cssResponse.text(), /\.fa-heart\{--fa:/);
       const shimResponse = await fetch(`${base}/libs/font-awesome/css/v4-shims.min.css`);
       assert.strictEqual(shimResponse.status, 200);
-      assert.match(await shimResponse.text(), /\.fa\.fa-github\{font-family:"Font Awesome 5 Brands"/);
+      const shim = await shimResponse.text();
+      assert.match(shim, /\.fa\.fa-github\{font-family:"Font Awesome 7 Brands"/);
+      assert.match(shim, /\.fa\.fa-calendar-o\{/);
       for (const font of [
         "fa-brands-400.woff2",
         "fa-solid-900.woff2",
@@ -118,8 +121,10 @@ suite("RevealServer Tests", () => {
       assert.match(inlined, /class="fa fa-heart"/);
       assert.match(inlined, /class="fa fa-github"/);
       assert.match(inlined, /class="fab fa-github"/);
-      assert.match(inlined, /\.fa-heart:before/);
-      assert.match(inlined, /\.fa\.fa-github\{font-family:"Font Awesome 5 Brands"/);
+      assert.match(inlined, /class="fa fa-calendar-o"/);
+      assert.match(inlined, /\.fa-heart\{--fa:/);
+      assert.match(inlined, /\.fa\.fa-github\{font-family:"Font Awesome 7 Brands"/);
+      assert.match(inlined, /\.fa\.fa-calendar-o\{/);
       assert.match(inlined, /data:font\/woff2;base64,/);
       assert.doesNotMatch(inlined, /fa-(brands|solid|regular)-\d+\.(woff2?|ttf|eot|svg)/);
     } finally {

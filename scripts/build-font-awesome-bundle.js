@@ -22,5 +22,5 @@ for (const directory of [
   for (const file of files) {
     fs.copyFileSync(path.join(source, directory, file), path.join(target, file));
   }
-  fs.copyFileSync(path.join(source, "LICENSE.txt"), path.join(destination, "LICENSE.txt"));
 }
+fs.copyFileSync(path.join(source, "LICENSE.txt"), path.join(destination, "LICENSE.txt"));
