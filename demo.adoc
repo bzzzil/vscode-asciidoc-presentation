@@ -38,8 +38,8 @@ A Demonstration
 
 == Basic commands
 
-* Do you see the arrows at the bottom right corner?
-* You can use them to navigate the slides. Or use your keyboard arrows.
+* Do you see the arrows at the bottom right corner? +
+You can use them to navigate the slides. Or use your keyboard arrows.
 * Or *Space* to go forward, and *Shift+Space* to go back.
 
 * There are much more special keys for you to try:
@@ -569,7 +569,7 @@ Many reveal.js parameters can be set as document attributes to change the behavi
 
 == Cheers!
 
-* link:https://raw.githubusercontent.com/bzzzil/vscode-asciidoc-presentation/refs/heads/master/demo.adoc[This presentation source]
-* link:https://github.com/bzzzil/vscode-asciidoc-presentation/[Project GitHub]
-* link:https://marketplace.visualstudio.com/items?itemName=bzzzil.vscode-asciidoc-presentation[Extension at Visual Studio Marketplace]
-* link:https://open-vsx.org/extension/bzzzil/vscode-asciidoc-presentation[Extension at Open VSX]
+* icon:file[] link:https://raw.githubusercontent.com/bzzzil/vscode-asciidoc-presentation/refs/heads/master/demo.adoc[This presentation source]  
+* icon:github[] link:https://github.com/bzzzil/vscode-asciidoc-presentation/[Project GitHub]
+* icon:visual-studio[set=fa-brands] link:https://marketplace.visualstudio.com/items?itemName=bzzzil.vscode-asciidoc-presentation[Extension at Visual Studio Marketplace] 
+* icon:visual-studio[set=fa-brands] link:https://open-vsx.org/extension/bzzzil/vscode-asciidoc-presentation[Extension at Open VSX]  
