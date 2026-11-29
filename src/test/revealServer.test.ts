@@ -68,7 +68,8 @@ suite("RevealServer Tests", () => {
     assert.ok(extension);
     const document = await vscode.workspace.openTextDocument({
       language: "asciidoc",
-      content: "= Presentation\n:icons: font\n\n== Slide\n\nicon:heart[]\n\nNOTE: Notice\n",
+      content:
+        "= Presentation\n:icons: font\n\n== Slide\n\nicon:heart[] icon:github[] icon:github[set=fab]\n\nNOTE: Notice\n",
     });
     const editor = await vscode.window.showTextDocument(document);
     const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined);
@@ -79,21 +80,30 @@ suite("RevealServer Tests", () => {
       const preview = await (await fetch(base)).text();
       assert.match(preview, /class="fa fa-heart"/);
       assert.match(preview, /class="fa fa-info-circle"/);
-      assert.match(preview, /href="libs\/font-awesome\/css\/font-awesome\.css"/);
+      assert.match(preview, /class="fa fa-github"/);
+      assert.match(preview, /class="fab fa-github"/);
+      assert.match(preview, /href="libs\/font-awesome\/css\/all\.min\.css"/);
+      assert.match(preview, /href="libs\/font-awesome\/css\/v4-shims\.min\.css"/);
 
-      const cssResponse = await fetch(`${base}/libs/font-awesome/css/font-awesome.css`);
+      const cssResponse = await fetch(`${base}/libs/font-awesome/css/all.min.css`);
       assert.strictEqual(cssResponse.status, 200);
       assert.match(await cssResponse.text(), /\.fa-heart:before/);
-      const fontResponse = await fetch(`${base}/libs/font-awesome/fonts/fontawesome-webfont.woff2?v=4.7.0`);
-      assert.strictEqual(fontResponse.status, 200);
-      assert.ok((await fontResponse.arrayBuffer()).byteLength > 0);
+      const shimResponse = await fetch(`${base}/libs/font-awesome/css/v4-shims.min.css`);
+      assert.strictEqual(shimResponse.status, 200);
+      assert.match(await shimResponse.text(), /\.fa\.fa-github\{font-family:"Font Awesome 5 Brands"/);
+      for (const font of [
+        "fa-brands-400.woff2",
+        "fa-solid-900.woff2",
+      ]) {
+        const fontResponse: Response = await fetch(`${base}/libs/font-awesome/webfonts/${font}`);
+        assert.strictEqual(fontResponse.status, 200);
+        assert.ok((await fontResponse.arrayBuffer()).byteLength > 0);
+      }
 
       const exported = await (await fetch(`${base}/export`)).text();
+      assert.ok(exported.includes(`${extension.extensionPath.replace(/\\/g, "/")}/libs/font-awesome/css/all.min.css`));
       assert.ok(
-        exported.includes(`${extension.extensionPath.replace(/\\/g, "/")}/libs/font-awesome/css/font-awesome.css`),
-      );
-      assert.ok(
-        fs.existsSync(path.join(extension.extensionPath, "libs", "font-awesome", "fonts", "fontawesome-webfont.woff2")),
+        fs.existsSync(path.join(extension.extensionPath, "libs", "font-awesome", "webfonts", "fa-brands-400.woff2")),
       );
 
       const inlinedSource = await (await fetch(`${base}/export-inlined`)).text();
@@ -106,9 +116,12 @@ suite("RevealServer Tests", () => {
         process.chdir(previousDirectory);
       }
       assert.match(inlined, /class="fa fa-heart"/);
+      assert.match(inlined, /class="fa fa-github"/);
+      assert.match(inlined, /class="fab fa-github"/);
       assert.match(inlined, /\.fa-heart:before/);
+      assert.match(inlined, /\.fa\.fa-github\{font-family:"Font Awesome 5 Brands"/);
       assert.match(inlined, /data:font\/woff2;base64,/);
-      assert.doesNotMatch(inlined, /fontawesome-webfont\.(woff2?|ttf|eot|svg)/);
+      assert.doesNotMatch(inlined, /fa-(brands|solid|regular)-\d+\.(woff2?|ttf|eot|svg)/);
     } finally {
       server.shutdown();
     }
