@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import { WebSocket as ClientWebSocket } from "ws";
@@ -96,7 +97,14 @@ suite("RevealServer Tests", () => {
       );
 
       const inlinedSource = await (await fetch(`${base}/export-inlined`)).text();
-      const inlined = await Container.prototype["inline"](inlinedSource);
+      const previousDirectory = process.cwd();
+      let inlined: string;
+      try {
+        process.chdir(os.tmpdir());
+        inlined = await Container.prototype["inline"](inlinedSource);
+      } finally {
+        process.chdir(previousDirectory);
+      }
       assert.match(inlined, /class="fa fa-heart"/);
       assert.match(inlined, /\.fa-heart:before/);
       assert.match(inlined, /data:font\/woff2;base64,/);

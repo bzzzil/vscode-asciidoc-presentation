@@ -1,5 +1,6 @@
 import Axios from "axios";
 import * as fs from "fs";
+import * as path from "path";
 import * as vscode from "vscode";
 import { html as inlineHtml } from "web-resource-inliner";
 import { RevealServer } from "./RevealServer";
@@ -75,6 +76,8 @@ export class Container {
       inlineHtml(
         {
           fileContent: html,
+          // The inliner strips a leading slash before resolving local paths.
+          relativeTo: path.parse(process.cwd()).root,
           images: true,
           svgs: true,
           scripts: true,
