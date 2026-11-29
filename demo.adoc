@@ -58,6 +58,23 @@ results in:
 
 image::media/morpheus.jpg[]
 
+[background-gradient="linear-gradient(to bottom, #002b36, #63a063)"]
+=== Linear gradient background
+
+[source, asciidoc]
+--
+[background-gradient="linear-gradient(to bottom, #002b36, #63a063)"]
+--
+
+[background-gradient="radial-gradient(#002b36, #63a063)"]
+=== Radial gradient background
+
+[source, asciidoc]
+--
+[background-gradient="radial-gradient(#002b36, #63a063)"]
+--
+
+[background-image="media/background.jpg"]
 === Background Images
 
 [source, asciidoc]
@@ -65,10 +82,14 @@ image::media/morpheus.jpg[]
 image::media/background.jpg[background, size=cover]
 --
 
-results in:
+or 
 
-image::media/background.jpg[background, size=cover]
+[source, asciidoc]
+--
+[background-image="media/background.jpg"]
+--
 
+[background-image="media/surprise.gif"]
 === Background GIFs
 
 [source, asciidoc]
@@ -76,9 +97,13 @@ image::media/background.jpg[background, size=cover]
 image::media/surprise.gif[background, size=cover]
 --
 
-results in:
+or 
 
-image::media/surprise.gif[background, size=cover]
+[source, asciidoc]
+--
+[background-image="media/surprise.gif"]
+--
+
 
 [background-video="https://videos.pexels.com/video-files/856787/856787-sd_640_360_30fps.mp4",options="loop,muted"]
 === Background Videos
@@ -86,6 +111,50 @@ image::media/surprise.gif[background, size=cover]
 [source, asciidoc]
 --
 [background-video="https://url.org/video.mp4",options="loop,muted"]
+--
+
+== Transitions
+
+⬇️
+
+[transition=fade,transition-speed=slow]
+=== Fade
+
+[source, asciidoc]
+--
+[transition=fade,transition-speed=slow]
+--
+
+[transition=none,transition-speed=slow]
+=== None
+
+[source, asciidoc]
+--
+[transition=none,transition-speed=slow]
+--
+
+[transition=slide,transition-speed=slow]
+=== Slide
+
+[source, asciidoc]
+--
+[transition=slide,transition-speed=slow]
+--
+
+[transition=convex,transition-speed=slow]
+=== Convex
+
+[source, asciidoc]
+--
+[transition=convex,transition-speed=slow]
+--
+
+[transition=concave,transition-speed=slow]
+=== Concave
+
+[source, asciidoc]
+--
+[transition=concave,transition-speed=slow]
 --
 
 == PlantUML
@@ -369,6 +438,33 @@ results in:
 |Mickey Mouse
 |===
 
+=== Reveal a table row by row
+
+[source, asciidoc]
+--
+[%rowstep,cols="1,3,1",options=header]
+|===
+...
+--
+
+[%rowstep,cols="1,3,1", options="header"]
+|===
+
+| Cat | Favorite Activity | Audacity
+
+| Whiskers
+| 3 AM zoomies
+| 9.5
+
+| Boots
+| Knocking cups off tables
+| 10.0
+
+| Fluffy
+| Screaming at a half-full food bowl
+| 8.7
+|===
+
 == Quotes
 
 [quote, Albert Einstein]
@@ -440,11 +536,6 @@ See link:https://github.com/rajgoel/reveal.js-plugins/tree/master/animate[rajgoe
 </div>
 ++++
 
-== Something is missing?
-
-* link:https://github.com/bzzzil/vscode-asciidoc-presentation/issues[Write an issue]
-* Propose a pull request 😉
-
 == Reveal.js Parameters
 
 Many reveal.js parameters can be set as document attributes to change the behavior of the slideshow.
@@ -471,4 +562,14 @@ Many reveal.js parameters can be set as document attributes to change the behavi
 :revealjs_parallaxBackgroundVertical: 50
 --
 
+== Something is missing?
+
+* link:https://github.com/bzzzil/vscode-asciidoc-presentation/issues[Write an issue]
+* Propose a pull request 😉
+
 == Cheers!
+
+* link:https://raw.githubusercontent.com/bzzzil/vscode-asciidoc-presentation/refs/heads/master/demo.adoc[This presentation source]
+* link:https://github.com/bzzzil/vscode-asciidoc-presentation/[Project GitHub]
+* link:https://marketplace.visualstudio.com/items?itemName=bzzzil.vscode-asciidoc-presentation[Extension at Visual Studio Marketplace]
+* link:https://open-vsx.org/extension/bzzzil/vscode-asciidoc-presentation[Extension at Open VSX]
