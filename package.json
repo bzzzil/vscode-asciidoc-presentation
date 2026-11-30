@@ -107,7 +107,7 @@
     "asciidoctor": "^4.2.1",
     "asciidoctor-kroki": "^2.0.0",
     "axios": "^1.21.0",
-    "bufferutil": "^4.1.0",
+    "bufferutil": "^4.2.0",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
     "highlight.js": "^11.12.0",
