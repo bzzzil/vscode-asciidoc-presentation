@@ -37,8 +37,11 @@
             return (slide ? slide.textContent : "").replace(/\s+/g, " ").trim().slice(0, limit);
         };
         const plainText = function(html) {
-            const notesDocument = new DOMParser().parseFromString(html, "text/html");
-            return (notesDocument.body.textContent || "").trim().slice(0, 8000);
+            const structured = html
+                .replace(/<li[^>]*>/gi, "\u2022 ")
+                .replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr|blockquote|pre)>/gi, "\n");
+            const notesDocument = new DOMParser().parseFromString(structured, "text/html");
+            return (notesDocument.body.textContent || "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 8000);
         };
         const notesForSlide = function(slide) {
             let notesHtml;
@@ -129,10 +132,10 @@
                         paused: revealState.paused === true
                     },
                     routes: {
-                        prev: position.h > 0 || loop,
-                        next: position.h < horizontalSlides.length - 1 || loop,
-                        up: availableRoutes.up,
-                        down: availableRoutes.down
+                        prev: position.h > 0 || loop || availableFragments.prev === true,
+                        next: position.h < horizontalSlides.length - 1 || loop || availableFragments.next === true,
+                        up: availableRoutes.up || availableFragments.prev === true,
+                        down: availableRoutes.down || availableFragments.next === true
                     }
                 }, slideInfo(current), { next: slideInfo(nextSlide) })
             });
@@ -158,7 +161,7 @@
                 right: Reveal.right
             };
             if (actions[action]) {
-                actions[action]({ skipFragments: true });
+                actions[action]();
             }
         };
         let pendingRemoteSlide;
