@@ -1,9 +1,11 @@
 import * as assert from "assert";
+import * as ejs from "ejs";
 import * as fs from "fs";
 import * as http from "http";
 import * as net from "net";
 import * as os from "os";
 import * as path from "path";
+import * as vm from "vm";
 import * as vscode from "vscode";
 import { WebSocket as ClientWebSocket } from "ws";
 import { Container } from "../Container";
@@ -576,7 +578,108 @@ suite("RevealServer Tests", () => {
       undefined,
     );
     assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"next"}'), "next");
+    assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"up"}'), "up");
+    assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"down"}'), "down");
     assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"reload"}'), undefined);
+  });
+
+  test("defers remote slide synchronization until Reveal is ready", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const template = await fs.promises.readFile(
+      path.join(extension.extensionPath, "views", "browser-refresh-script.ejs"),
+      "utf8",
+    );
+    const html = ejs.render(template, {
+      isPreview: true,
+      websocketPath: "/refresh",
+    });
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+    assert.ok(script);
+
+    const events: Record<string, () => void> = {};
+    const navigations: Array<number[] | string> = [];
+    const sockets: Array<{
+      onmessage?: (event: { data: string }) => void;
+      readyState: number;
+    }> = [];
+    const fakeWindow: {
+      parent?: unknown;
+      location: {
+        protocol: string;
+        host: string;
+      };
+      setTimeout: () => number;
+    } = {
+      location: {
+        protocol: "http:",
+        host: "localhost:3000",
+      },
+      setTimeout: () => 1,
+    };
+    fakeWindow.parent = fakeWindow;
+    class FakeWebSocket {
+      static OPEN = 1;
+      onmessage?: (event: { data: string }) => void;
+      readyState = 0;
+      constructor(_url: string) {
+        sockets.push(this);
+      }
+      close() {}
+      send(_message: string) {}
+    }
+    const reveal = {
+      isReady: () => false,
+      addEventListener: (event: string, callback: () => void) => {
+        events[event] = callback;
+      },
+      getIndices: () => ({
+        h: 0,
+        v: 0,
+        f: -1,
+      }),
+      slide: (h: number, v: number, f: number) =>
+        navigations.push([
+          h,
+          v,
+          f,
+        ]),
+      next: () => navigations.push("next"),
+    };
+
+    vm.runInNewContext(script, {
+      window: fakeWindow,
+      location: fakeWindow.location,
+      WebSocket: FakeWebSocket,
+      Reveal: reveal,
+      URL,
+    });
+    assert.strictEqual(sockets.length, 1);
+    sockets[0].onmessage?.({
+      data: JSON.stringify({
+        cmd: "syncSlide",
+        slide_h: 11,
+        slide_v: 1,
+        fragment: -1,
+      }),
+    });
+    sockets[0].onmessage?.({
+      data: JSON.stringify({
+        cmd: "navigate",
+        action: "next",
+      }),
+    });
+    assert.deepStrictEqual(navigations, []);
+
+    events.ready();
+    assert.deepStrictEqual(navigations, [
+      [
+        11,
+        1,
+        -1,
+      ],
+      "next",
+    ]);
   });
 
   test("serves a presenter page and relays state and navigation without mirroring slides", async () => {
@@ -599,6 +702,8 @@ suite("RevealServer Tests", () => {
       assert.match(page, /Current slide preview/);
       assert.match(page, /Next slide preview/);
       assert.match(page, /toLocaleTimeString/);
+      assert.match(page, /data-action="up"/);
+      assert.match(page, /data-action="down"/);
 
       const open = async () => {
         const client = new ClientWebSocket(`${serverUrl}/refresh`, {
@@ -671,6 +776,28 @@ suite("RevealServer Tests", () => {
       assert.deepStrictEqual(audienceMessages[0], {
         cmd: "navigate",
         action: "next",
+      });
+      presenter.send(
+        JSON.stringify({
+          cmd: "navigate",
+          action: "up",
+        }),
+      );
+      await until(audienceMessages, 2);
+      assert.deepStrictEqual(audienceMessages[1], {
+        cmd: "navigate",
+        action: "up",
+      });
+      presenter.send(
+        JSON.stringify({
+          cmd: "navigate",
+          action: "down",
+        }),
+      );
+      await until(audienceMessages, 3);
+      assert.deepStrictEqual(audienceMessages[2], {
+        cmd: "navigate",
+        action: "down",
       });
       assert.strictEqual(presenterMessages.length, 1, "presenter must not receive audience slide sync");
 

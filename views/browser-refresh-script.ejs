@@ -77,10 +77,33 @@
                 socket.send(message);
             }
         };
+        let revealReady = Reveal.isReady();
+        let pendingNavigation = [];
         const navigate = function(action) {
+            if (!revealReady) {
+                pendingNavigation.push(action);
+                return;
+            }
             const actions = { next: Reveal.next, prev: Reveal.prev, up: Reveal.up, down: Reveal.down, left: Reveal.left, right: Reveal.right };
             if (actions[action]) {
                 actions[action]();
+            }
+        };
+        let pendingRemoteSlide;
+        const applyRemoteSlide = function(target) {
+            if (!revealReady) {
+                pendingRemoteSlide = target;
+                return;
+            }
+            const current = getSlidePosition();
+            if (!sameSlidePosition(current, target)) {
+                applyingRemoteSlide = true;
+                lastSentSlide = target;
+                Reveal.slide(target.h, target.v, target.f);
+                window.setTimeout(function() {
+                    applyingRemoteSlide = false;
+                    sendPresenterState();
+                }, 0);
             }
         };
         const connect = function() {
@@ -95,17 +118,8 @@
                 } else if(data.cmd === 'navigate') {
                     navigate(data.action)
                 } else if(data.cmd === 'syncSlide') {
-                    const current = getSlidePosition();
                     const target = { h: data.slide_h, v: data.slide_v, f: Number.isInteger(data.fragment) ? data.fragment : -1 };
-                    if (!sameSlidePosition(current, target)) {
-                        applyingRemoteSlide = true;
-                        lastSentSlide = target;
-                        Reveal.slide(target.h, target.v, target.f);
-                        window.setTimeout(function() {
-                            applyingRemoteSlide = false;
-                            sendPresenterState();
-                        }, 0);
-                    }
+                    applyRemoteSlide(target);
                 }
             };
             socket.onclose = function() {
@@ -121,7 +135,17 @@
             sendCurrentSlide();
             sendPresenterState();
         };
-        Reveal.addEventListener('ready', onSlideEvent);
+        Reveal.addEventListener('ready', function() {
+            revealReady = true;
+            if (pendingRemoteSlide) {
+                const target = pendingRemoteSlide;
+                pendingRemoteSlide = undefined;
+                applyRemoteSlide(target);
+            }
+            pendingNavigation.forEach(navigate);
+            pendingNavigation = [];
+            onSlideEvent();
+        });
         Reveal.addEventListener('slidechanged', onSlideEvent);
         Reveal.addEventListener('fragmentshown', onSlideEvent);
         Reveal.addEventListener('fragmenthidden', onSlideEvent);
