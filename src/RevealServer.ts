@@ -340,8 +340,9 @@ export class RevealServer {
     this.rejectStartup?.(new Error("Presentation server shut down before starting."));
     this.rejectStartup = undefined;
     this.logger("asciidoc presentation server shutdown");
-    this.websocketServer.clients.forEach((client) => client.close(1001, "Server shutting down"));
+    this.websocketServer.clients.forEach((client) => client.terminate());
     this.websocketServer.close();
     this.server.close();
+    this.server.closeAllConnections();
   }
 }
