@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import * as fs from "fs";
+import * as http from "http";
 import * as net from "net";
 import * as os from "os";
 import * as path from "path";
@@ -139,6 +140,60 @@ suite("RevealServer Tests", () => {
     server.shutdown();
     await ready;
     assert.strictEqual(server.serverUrl, null);
+  });
+
+  test("closes active HTTP and unresponsive WebSocket connections on shutdown", async function () {
+    this.timeout(8000);
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Presentation\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined);
+    server["app"].get("/pending-test", (_request, response) => {
+      response.write("pending");
+    });
+    await server.ready;
+    const base = server.serverUrl;
+    assert.ok(base);
+    const client = new ClientWebSocket(`${base}/refresh`, {
+      origin: base,
+    });
+    let request: http.ClientRequest | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        client.once("open", resolve);
+        client.once("error", reject);
+      });
+      client.pause();
+      await new Promise<void>((resolve, reject) => {
+        request = http.get(`${base}/pending-test`, (response) => {
+          response.once("data", () => resolve());
+          response.on("error", () => undefined);
+        });
+        request.on("error", reject);
+      });
+      const closed = new Promise<void>((resolve) => server["server"].once("close", resolve));
+      server.shutdown();
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          closed,
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error("Server did not close active connections")), 3000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
+    } finally {
+      request?.destroy();
+      client.resume();
+      client.terminate();
+      server.shutdown();
+    }
   });
 
   test("binds a bracketed IPv6 listener", async function () {
