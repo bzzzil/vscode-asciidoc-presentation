@@ -16,7 +16,7 @@ export class Container {
     context: vscode.ExtensionContext,
     editor: vscode.TextEditor,
     logger: (line: string) => void,
-    private readonly onDispose: () => void = () => undefined,
+    private readonly onDispose: () => void,
   ) {
     this.logger = logger;
     this.revealSlides = new RevealSlides(editor);

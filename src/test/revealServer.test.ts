@@ -6,7 +6,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { WebSocket as ClientWebSocket } from "ws";
 import { Container } from "../Container";
-import { isAllowedWebSocketOrigin, parseListenAddress, parseSlideChangedMessage, RevealServer } from "../RevealServer";
+import { isAllowedWebSocketOrigin, parseSlideChangedMessage, RevealServer } from "../RevealServer";
 
 suite("RevealServer Tests", () => {
   let RevealSlides: typeof import("../RevealSlides").RevealSlides;
@@ -18,40 +18,6 @@ suite("RevealServer Tests", () => {
       await extension.activate();
     }
     RevealSlides = require("../RevealSlides").RevealSlides;
-  });
-
-  test("validates explicit listener addresses", () => {
-    assert.strictEqual(parseListenAddress(""), undefined);
-    assert.deepStrictEqual(parseListenAddress("192.168.1.10:3000"), {
-      host: "192.168.1.10",
-      port: 3000,
-    });
-    assert.deepStrictEqual(parseListenAddress("localhost:65535"), {
-      host: "localhost",
-      port: 65535,
-    });
-    assert.deepStrictEqual(parseListenAddress("[::1]:3000"), {
-      host: "::1",
-      port: 3000,
-    });
-    for (const value of [
-      true,
-      " ",
-      ":3000",
-      "localhost",
-      "localhost:0",
-      "localhost:65536",
-      "localhost:-1",
-      "localhost:1.5",
-      "localhost:3000/path",
-      "http://localhost:3000",
-      "999.1.1.1:3000",
-      "::1:3000",
-      "[localhost]:3000",
-      "[fe80::1%lo]:3000",
-    ]) {
-      assert.throws(() => parseListenAddress(value), /remoteControl\.listen/);
-    }
   });
 
   test("binds the default preview only to loopback and an explicitly configured fixed port", async () => {
@@ -111,10 +77,93 @@ suite("RevealServer Tests", () => {
       content: "= Presentation\n",
     });
     const editor = await vscode.window.showTextDocument(document);
-    const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined, "localhost:0");
+    for (const value of [
+      true,
+      " ",
+      ":3000",
+      "localhost",
+      "localhost:0",
+      "localhost:65536",
+      "localhost:-1",
+      "localhost:1.5",
+      "localhost:3000/path",
+      "localhost:3000\n",
+      "http://localhost:3000",
+      "::1:3000",
+      "[localhost]:3000",
+      "[fe80::1%lo]:3000",
+    ]) {
+      const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined, value);
+      try {
+        await assert.rejects(server.ready, /remoteControl\.listen/);
+        assert.strictEqual(server.serverUrl, null);
+      } finally {
+        server.shutdown();
+      }
+    }
+  });
+
+  test("reports host resolution failures from the listener", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Presentation\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const server = new RevealServer(
+      extension.extensionPath,
+      new RevealSlides(editor),
+      () => undefined,
+      "invalid host!:3000",
+    );
     try {
-      await assert.rejects(server.ready, /remoteControl\.listen/);
+      await assert.rejects(server.ready, (error: NodeJS.ErrnoException) => error.code === "ENOTFOUND");
       assert.strictEqual(server.serverUrl, null);
+    } finally {
+      server.shutdown();
+    }
+  });
+
+  test("binds a bracketed IPv6 listener", async function () {
+    const reservation = net.createServer();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        reservation.once("error", reject);
+        reservation.listen(0, "::1", resolve);
+      });
+    } catch (error) {
+      if (
+        [
+          "EAFNOSUPPORT",
+          "EADDRNOTAVAIL",
+        ].includes((error as NodeJS.ErrnoException).code ?? "")
+      ) {
+        this.skip();
+        return;
+      }
+      throw error;
+    }
+    const address = reservation.address();
+    assert.ok(address && typeof address !== "string");
+    await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Presentation\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const server = new RevealServer(
+      extension.extensionPath,
+      new RevealSlides(editor),
+      () => undefined,
+      `[::1]:${address.port}`,
+    );
+    try {
+      await server.ready;
+      assert.strictEqual(server.serverUrl, `http://[::1]:${address.port}`);
+      assert.strictEqual((await fetch(server.serverUrl)).status, 200);
     } finally {
       server.shutdown();
     }
