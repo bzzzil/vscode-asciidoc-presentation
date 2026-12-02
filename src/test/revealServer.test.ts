@@ -515,6 +515,12 @@ suite("RevealServer Tests", () => {
       fragment: -1,
       slide_h: 0,
       slide_v: 0,
+      revealState: {
+        indexh: 0,
+        indexv: 0,
+        indexf: -1,
+        paused: false,
+      },
       routes: {
         prev: false,
         next: true,
@@ -554,6 +560,21 @@ suite("RevealServer Tests", () => {
           state: {
             ...state,
             index: 2,
+          },
+        }),
+      ),
+      undefined,
+    );
+    assert.strictEqual(
+      parsePresenterStateMessage(
+        JSON.stringify({
+          cmd: "presenterState",
+          state: {
+            ...state,
+            revealState: {
+              ...state.revealState,
+              indexf: "invalid",
+            },
           },
         }),
       ),
@@ -631,12 +652,14 @@ suite("RevealServer Tests", () => {
         host: string;
       };
       setTimeout: () => number;
+      clearTimeout: () => undefined;
     } = {
       location: {
         protocol: "http:",
         host: "localhost:3000",
       },
       setTimeout: () => 1,
+      clearTimeout: () => undefined,
     };
     fakeWindow.parent = fakeWindow;
     class FakeWebSocket {
@@ -661,6 +684,9 @@ suite("RevealServer Tests", () => {
         h: 0,
         v: 0,
         f: -1,
+      }),
+      getState: () => ({
+        paused: false,
       }),
       slide: (h: number, v: number, f: number) =>
         navigations.push([
@@ -706,7 +732,7 @@ suite("RevealServer Tests", () => {
     ]);
   });
 
-  test("publishes the next horizontal slide and route availability", async () => {
+  test("publishes Reveal state and the next vertical slide", async () => {
     const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
     assert.ok(extension);
     const template = await fs.promises.readFile(
@@ -726,7 +752,9 @@ suite("RevealServer Tests", () => {
       classList: {
         contains: () => false,
       },
-      querySelector: () => null,
+      hasAttribute: (_name: string) => false,
+      getAttribute: (_name: string): string | null => null,
+      querySelector: (_selector: string): unknown => null,
       querySelectorAll: () => [],
       cloneNode: () => ({
         textContent: title,
@@ -740,6 +768,20 @@ suite("RevealServer Tests", () => {
     });
     const previousSlide = makeSlide("Previous", 0, 0);
     const currentSlide = makeSlide("Current vertical slide", 1, 1);
+    currentSlide.hasAttribute = () => true;
+    currentSlide.getAttribute = () => "Slide note";
+    currentSlide.querySelector = (selector: string) => {
+      if (selector !== ".current-fragment") {
+        return null;
+      }
+      return {
+        hasAttribute: () => false,
+        getAttribute: () => null,
+        querySelector: () => ({
+          innerHTML: "<p>Fragment note</p>",
+        }),
+      };
+    };
     const followingVertical = makeSlide("Following vertical slide", 1, 2);
     const nextHorizontal = makeSlide("Next horizontal slide", 2, 0);
     const nextStack = {
@@ -751,6 +793,9 @@ suite("RevealServer Tests", () => {
       ],
     };
     const messages: string[] = [];
+    const timeouts: Array<() => void> = [];
+    const events: Record<string, () => void> = {};
+    let hasVerticalNext = true;
     const sockets: Array<{
       onopen?: () => void;
       readyState: number;
@@ -761,13 +806,18 @@ suite("RevealServer Tests", () => {
         protocol: string;
         host: string;
       };
-      setTimeout: () => number;
+      setTimeout: (callback: () => void) => number;
+      clearTimeout: () => undefined;
     } = {
       location: {
         protocol: "http:",
         host: "localhost:3000",
       },
-      setTimeout: () => 1,
+      setTimeout: (callback) => {
+        timeouts.push(callback);
+        return timeouts.length;
+      },
+      clearTimeout: () => undefined,
     };
     fakeWindow.parent = fakeWindow;
     class FakeWebSocket {
@@ -783,12 +833,21 @@ suite("RevealServer Tests", () => {
     }
     const reveal = {
       isReady: () => true,
-      addEventListener: () => undefined,
+      addEventListener: (event: string, callback: () => void) => {
+        events[event] = callback;
+      },
       getConfig: () => ({
         rtl: false,
         loop: false,
       }),
-      getIndices: (slide?: typeof currentSlide) => (slide ? slide.position : currentSlide.position),
+      getIndices: (slide?: typeof currentSlide) => {
+        if (slide === nextHorizontal) {
+          return {
+            h: 2,
+          };
+        }
+        return slide ? slide.position : currentSlide.position;
+      },
       getSlides: () => [
         previousSlide,
         currentSlide,
@@ -805,19 +864,24 @@ suite("RevealServer Tests", () => {
         nextStack,
       ],
       getCurrentSlide: () => currentSlide,
-      getSlideNotes: () => null,
+      getState: () => ({
+        paused: false,
+      }),
+      availableFragments: () => ({
+        next: false,
+      }),
       availableRoutes: () => ({
         left: true,
         right: true,
         up: true,
-        down: false,
+        down: hasVerticalNext,
       }),
     };
     class FakeDOMParser {
       parseFromString() {
         return {
           body: {
-            textContent: "",
+            textContent: "Fragment note",
           },
         };
       }
@@ -835,13 +899,31 @@ suite("RevealServer Tests", () => {
     assert.strictEqual(messages.length, 1);
     const state = JSON.parse(messages[0]).state;
     assert.strictEqual(state.title, "Current vertical slide");
+    assert.strictEqual(state.notes, "Fragment note");
+    assert.deepStrictEqual(state.revealState, {
+      indexh: 1,
+      indexv: 1,
+      indexf: -1,
+      paused: false,
+    });
     assert.deepStrictEqual(state.routes, {
       prev: true,
       next: true,
       up: true,
-      down: false,
+      down: true,
     });
     assert.deepStrictEqual(state.next, {
+      title: "Following vertical slide",
+      notes: "",
+      slide_h: 1,
+      slide_v: 2,
+    });
+
+    hasVerticalNext = false;
+    events.slidechanged();
+    timeouts[timeouts.length - 1]();
+    const horizontalState = JSON.parse(messages[messages.length - 1]).state;
+    assert.deepStrictEqual(horizontalState.next, {
       title: "Next horizontal slide",
       notes: "",
       slide_h: 2,
@@ -975,6 +1057,7 @@ suite("RevealServer Tests", () => {
       URL,
       setInterval: () => 1,
       setTimeout: () => 1,
+      clearTimeout: () => undefined,
     });
     sockets[0].readyState = FakeWebSocket.OPEN;
     sockets[0].onopen?.();
@@ -984,6 +1067,12 @@ suite("RevealServer Tests", () => {
       fragment: -1,
       slide_h: 1,
       slide_v: 1,
+      revealState: {
+        indexh: 1,
+        indexv: 1,
+        indexf: -1,
+        paused: false,
+      },
       title: "Current",
       notes: "Notes",
       routes: {
@@ -1008,7 +1097,7 @@ suite("RevealServer Tests", () => {
     const firstCurrentSource = currentFrame.src;
     const firstNextSource = nextFrame.src;
     assert.match(firstCurrentSource, /#\/1\/1$/);
-    assert.match(firstNextSource, /#\/2\/0$/);
+    assert.match(firstNextSource, /#\/1\/1$/);
     assert.deepStrictEqual(
       buttons.map((button) => button.disabled),
       [
@@ -1028,17 +1117,45 @@ suite("RevealServer Tests", () => {
       }),
     });
     assert.deepStrictEqual(JSON.parse(sentToFrames[0][0]), {
-      method: "slide",
+      method: "setState",
       args: [
-        1,
-        1,
-        -1,
+        state.revealState,
       ],
     });
+    messageListeners[0]({
+      origin: location.origin,
+      source: nextFrame.contentWindow,
+      data: JSON.stringify({
+        namespace: "reveal",
+        eventName: "ready",
+      }),
+    });
+    assert.deepStrictEqual(JSON.parse(sentToFrames[1][0]), {
+      method: "setState",
+      args: [
+        state.revealState,
+      ],
+    });
+    assert.deepStrictEqual(JSON.parse(sentToFrames[1][1]), {
+      method: "next",
+    });
+
+    sockets[0].onmessage?.({
+      data: JSON.stringify({
+        cmd: "presenterState",
+        state: null,
+      }),
+    });
+    assert.strictEqual(currentFrame.src, firstCurrentSource);
+    assert.strictEqual(nextFrame.src, firstNextSource);
 
     const updatedState = {
       ...state,
       slide_v: 2,
+      revealState: {
+        ...state.revealState,
+        indexv: 2,
+      },
       title: "Updated",
     };
     sockets[0].onmessage?.({
@@ -1050,12 +1167,19 @@ suite("RevealServer Tests", () => {
     assert.strictEqual(currentFrame.src, firstCurrentSource);
     assert.strictEqual(nextFrame.src, firstNextSource);
     assert.deepStrictEqual(JSON.parse(sentToFrames[0][1]), {
-      method: "slide",
+      method: "setState",
       args: [
-        1,
-        2,
-        -1,
+        updatedState.revealState,
       ],
+    });
+    assert.deepStrictEqual(JSON.parse(sentToFrames[1][2]), {
+      method: "setState",
+      args: [
+        updatedState.revealState,
+      ],
+    });
+    assert.deepStrictEqual(JSON.parse(sentToFrames[1][3]), {
+      method: "next",
     });
   });
 
@@ -1111,6 +1235,12 @@ suite("RevealServer Tests", () => {
         fragment: -1,
         slide_h: 1,
         slide_v: 0,
+        revealState: {
+          indexh: 1,
+          indexv: 0,
+          indexf: -1,
+          paused: false,
+        },
         routes: {
           prev: true,
           next: true,
