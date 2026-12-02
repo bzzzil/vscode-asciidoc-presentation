@@ -36,21 +36,49 @@
         const textOf = function(slide, limit) {
             return (slide ? slide.textContent : "").replace(/\s+/g, " ").trim().slice(0, limit);
         };
+        const plainText = function(html) {
+            const notesDocument = new DOMParser().parseFromString(html, "text/html");
+            return (notesDocument.body.textContent || "").trim().slice(0, 8000);
+        };
+        const notesForSlide = function(slide) {
+            let notesHtml;
+            let notesText = slide.hasAttribute("data-notes")
+                ? slide.getAttribute("data-notes")
+                : undefined;
+            const currentFragment = slide.querySelector(".current-fragment");
+            if (currentFragment) {
+                const fragmentNotes = currentFragment.querySelector("aside.notes");
+                if (fragmentNotes) {
+                    notesHtml = fragmentNotes.innerHTML;
+                    notesText = undefined;
+                } else if (currentFragment.hasAttribute("data-notes")) {
+                    notesText = currentFragment.getAttribute("data-notes");
+                }
+            }
+            if (notesHtml === undefined && notesText === undefined) {
+                const notes = Array.from(slide.querySelectorAll("aside.notes"))
+                    .filter(function(element) { return element.closest(".fragment") === null; });
+                if (notes.length > 0) {
+                    notesHtml = notes.map(function(element) { return element.innerHTML; }).join("\n");
+                }
+            }
+            return notesHtml !== undefined
+                ? plainText(notesHtml)
+                : (notesText || "").trim().slice(0, 8000);
+        };
         const slideInfo = function(slide) {
             if (!slide) {
                 return null;
             }
             const heading = slide.querySelector("h1, h2, h3, h4, h5, h6");
-            const notesHtml = Reveal.getSlideNotes(slide) || "";
-            const notesDocument = new DOMParser().parseFromString(notesHtml, "text/html");
             const position = Reveal.getIndices(slide);
             const clone = slide.cloneNode(true);
             clone.querySelectorAll("aside.notes").forEach(function(element) { element.remove(); });
             return {
                 title: (heading ? textOf(heading, 200) : textOf(clone, 200)),
-                notes: (notesDocument.body.textContent || "").trim().slice(0, 8000),
-                slide_h: position.h,
-                slide_v: position.v
+                notes: notesForSlide(slide),
+                slide_h: Number.isInteger(position.h) ? position.h : 0,
+                slide_v: Number.isInteger(position.v) ? position.v : 0
             };
         };
         let lastPresenterState;
@@ -66,23 +94,40 @@
             }
             const position = getSlidePosition();
             const horizontalSlides = Reveal.getHorizontalSlides();
-            const rtl = Reveal.getConfig().rtl;
             const loop = Reveal.getConfig().loop && horizontalSlides.length > 1;
+            const availableRoutes = Reveal.availableRoutes();
+            const availableFragments = Reveal.availableFragments();
             const nextHorizontalIndex = position.h + 1;
             const wrappedNextHorizontalIndex = loop
                 ? (nextHorizontalIndex + horizontalSlides.length) % horizontalSlides.length
                 : nextHorizontalIndex;
             const nextHorizontal = horizontalSlides[wrappedNextHorizontalIndex];
-            const nextSlide = nextHorizontal && nextHorizontal.classList.contains("stack")
-                ? Array.from(nextHorizontal.children).find(function(element) { return element.nodeName === "SECTION"; })
-                : nextHorizontal;
-            const availableRoutes = Reveal.availableRoutes();
+            let nextSlide;
+            if (availableFragments.next) {
+                nextSlide = current;
+            } else if (availableRoutes.down) {
+                nextSlide = slides.find(function(slide) {
+                    const indices = Reveal.getIndices(slide);
+                    return indices.h === position.h && indices.v === position.v + 1;
+                });
+            } else {
+                nextSlide = nextHorizontal && nextHorizontal.classList.contains("stack")
+                    ? Array.from(nextHorizontal.children).find(function(element) { return element.nodeName === "SECTION"; })
+                    : nextHorizontal;
+            }
+            const revealState = Reveal.getState();
             const message = JSON.stringify({
                 cmd: "presenterState",
                 state: Object.assign({
                     index: index,
                     total: slides.length,
                     fragment: position.f,
+                    revealState: {
+                        indexh: position.h,
+                        indexv: position.v,
+                        indexf: position.f,
+                        paused: revealState.paused === true
+                    },
                     routes: {
                         prev: position.h > 0 || loop,
                         next: position.h < horizontalSlides.length - 1 || loop,
@@ -117,6 +162,11 @@
             }
         };
         let pendingRemoteSlide;
+        let presenterStateTimeout;
+        const schedulePresenterState = function() {
+            window.clearTimeout(presenterStateTimeout);
+            presenterStateTimeout = window.setTimeout(sendPresenterState, 200);
+        };
         const applyRemoteSlide = function(target) {
             if (!revealReady) {
                 pendingRemoteSlide = target;
@@ -160,7 +210,7 @@
         connect();
         const onSlideEvent = function() {
             sendCurrentSlide();
-            sendPresenterState();
+            schedulePresenterState();
         };
         Reveal.addEventListener('ready', function() {
             revealReady = true;

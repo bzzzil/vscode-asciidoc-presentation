@@ -37,10 +37,18 @@ export type PresenterRoutes = {
   down: boolean;
 };
 
+export type PresenterRevealState = {
+  indexh: number;
+  indexv: number;
+  indexf: number;
+  paused: boolean;
+};
+
 export type PresenterState = {
   index: number;
   total: number;
   fragment: number;
+  revealState: PresenterRevealState;
   routes: PresenterRoutes;
   slide_h: number;
   slide_v: number;
@@ -121,6 +129,33 @@ function parsePresenterRoutes(value: unknown): PresenterRoutes | undefined {
   };
 }
 
+function parsePresenterRevealState(value: unknown): PresenterRevealState | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const data = value as Record<string, unknown>;
+  if (
+    typeof data.indexh !== "number" ||
+    !Number.isSafeInteger(data.indexh) ||
+    data.indexh < 0 ||
+    typeof data.indexv !== "number" ||
+    !Number.isSafeInteger(data.indexv) ||
+    data.indexv < 0 ||
+    typeof data.indexf !== "number" ||
+    !Number.isSafeInteger(data.indexf) ||
+    data.indexf < -1 ||
+    typeof data.paused !== "boolean"
+  ) {
+    return undefined;
+  }
+  return {
+    indexh: data.indexh,
+    indexv: data.indexv,
+    indexf: data.indexf,
+    paused: data.paused,
+  };
+}
+
 export function parsePresenterStateMessage(message: string): PresenterState | undefined {
   let value: unknown;
   try {
@@ -139,11 +174,13 @@ export function parsePresenterStateMessage(message: string): PresenterState | un
   const current = parsePresenterSlide(state);
   const next = state.next === null ? null : parsePresenterSlide(state.next);
   const routes = parsePresenterRoutes(state.routes);
+  const revealState = parsePresenterRevealState(state.revealState);
   const { index, total, fragment } = state;
   if (
     !current ||
     next === undefined ||
     !routes ||
+    !revealState ||
     typeof index !== "number" ||
     !Number.isSafeInteger(index) ||
     index < 0 ||
@@ -161,6 +198,7 @@ export function parsePresenterStateMessage(message: string): PresenterState | un
     index,
     total,
     fragment,
+    revealState,
     routes,
     ...current,
     next,

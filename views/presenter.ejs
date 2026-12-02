@@ -77,17 +77,17 @@
         current: {
           container: $('current-preview'),
           frame: $('current-preview').querySelector('iframe'),
-          position: null,
+          revealState: null,
           ready: false
         },
         next: {
           container: $('next-preview'),
           frame: $('next-preview').querySelector('iframe'),
-          position: null,
+          revealState: null,
           ready: false
         }
       };
-      var previewUrl = function (position) {
+      var previewUrl = function (revealState) {
         var url = new URL('/', location.origin);
         ['receiver', 'progress=false', 'history=false', 'transition=none', 'autoSlide=0',
           'backgroundTransition=none', 'scrollActivationWidth=false', 'controls=false', 'keyboard=false',
@@ -95,19 +95,25 @@
             var parts = setting.split('=');
             url.searchParams.set(parts[0], parts[1] || '');
           });
-        url.hash = '#/' + position.slide_h + '/' + position.slide_v;
+        url.hash = '#/' + revealState.indexh + '/' + revealState.indexv;
         return url.href;
       };
-      var sendPreviewPosition = function (preview) {
-        if (!preview.ready || !preview.position) { return; }
+      var sendPreviewState = function (preview) {
+        if (!preview.ready || !preview.revealState) { return; }
+        var revealState = Object.assign({}, preview.revealState);
+        delete revealState.overview;
+        if (preview === previews.next) {
+          delete revealState.previewVideo;
+          delete revealState.previewImage;
+          delete revealState.previewIframe;
+        }
         preview.frame.contentWindow.postMessage(JSON.stringify({
-          method: 'slide',
-          args: [
-            preview.position.slide_h,
-            preview.position.slide_v,
-            Number.isInteger(preview.position.fragment) ? preview.position.fragment : -1
-          ]
+          method: 'setState',
+          args: [revealState]
         }), location.origin);
+        if (preview === previews.next) {
+          preview.frame.contentWindow.postMessage(JSON.stringify({ method: 'next' }), location.origin);
+        }
       };
       window.addEventListener('message', function (event) {
         if (event.origin !== location.origin) { return; }
@@ -118,24 +124,21 @@
         try { message = JSON.parse(event.data); } catch (e) { return; }
         if (message.namespace === 'reveal' && message.eventName === 'ready') {
           preview.ready = true;
-          sendPreviewPosition(preview);
+          sendPreviewState(preview);
         }
       });
       var setPreview = function (id, position) {
         var preview = previews[id];
         if (!position) {
-          preview.position = null;
-          preview.ready = false;
           preview.container.hidden = true;
-          preview.frame.removeAttribute('src');
           return;
         }
-        preview.position = position;
+        preview.revealState = position;
         preview.container.hidden = false;
         if (preview.frame.getAttribute('src') === null) {
           preview.frame.src = previewUrl(position);
         } else {
-          sendPreviewPosition(preview);
+          sendPreviewState(preview);
         }
       };
       var render = function (state) {
@@ -156,12 +159,8 @@
         $('title').textContent = state.title;
         setText($('notes'), state.notes, 'No notes for this slide.');
         setText($('next'), state.next ? state.next.title || '(untitled slide)' : '', 'End of presentation.');
-        setPreview('current', {
-          slide_h: state.slide_h,
-          slide_v: state.slide_v,
-          fragment: state.fragment
-        });
-        setPreview('next', state.next);
+        setPreview('current', state.revealState);
+        setPreview('next', state.next ? state.revealState : null);
       };
 
       var socket;
