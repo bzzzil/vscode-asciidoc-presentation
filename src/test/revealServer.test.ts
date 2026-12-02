@@ -104,7 +104,7 @@ suite("RevealServer Tests", () => {
     }
   });
 
-  test("reports host resolution failures from the listener", async () => {
+  test("reports binding failures for an unavailable interface", async () => {
     const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
     assert.ok(extension);
     const document = await vscode.workspace.openTextDocument({
@@ -116,10 +116,10 @@ suite("RevealServer Tests", () => {
       extension.extensionPath,
       new RevealSlides(editor),
       () => undefined,
-      "invalid host!:3000",
+      "192.0.2.1:3000",
     );
     try {
-      await assert.rejects(server.ready, (error: NodeJS.ErrnoException) => error.code === "ENOTFOUND");
+      await assert.rejects(server.ready, (error: NodeJS.ErrnoException) => error.code === "EADDRNOTAVAIL");
       assert.strictEqual(server.serverUrl, null);
     } finally {
       server.shutdown();
