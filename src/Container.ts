@@ -168,6 +168,7 @@ export class Container {
       if (this.disposed || this.webviewPanel !== panel) {
         return;
       }
+      // VS Code ignores identical HTML assignments, but the iframe must reload after a save.
       panel.webview.html = "";
       panel.webview.html = `
                 <style>html, body, iframe { height: 100% }</style>

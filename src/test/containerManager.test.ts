@@ -230,4 +230,45 @@ suite("ContainerManager Tests", function () {
       await config.update("listen", previous, vscode.ConfigurationTarget.Global);
     }
   });
+
+  test("refreshes the webview after a slide edit even when the preview URL is unchanged", async () => {
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Presentation\n\n== Slide\n\nBefore\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const container: Container = containerManager.getOrCreateContainer(editor);
+    const panel = vscode.window.createWebviewPanel("refresh-test", "Refresh test", vscode.ViewColumn.Beside, {});
+    try {
+      await container.getBrowserUrl();
+      container.setWebviewPanel(panel);
+      await container["refreshWebview"]();
+      const originalHtml = panel.webview.html;
+      assert.match(originalHtml, /<iframe/);
+
+      const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(panel.webview), "html");
+      assert.ok(descriptor?.get && descriptor.set);
+      const writes: string[] = [];
+      Object.defineProperty(panel.webview, "html", {
+        configurable: true,
+        get: () => descriptor.get?.call(panel.webview),
+        set: (value: string) => {
+          writes.push(value);
+          descriptor.set?.call(panel.webview, value);
+        },
+      });
+      assert.ok(await editor.edit((edit) => edit.insert(new vscode.Position(4, 0), "Updated\n")));
+      container.onDidSaveTextDocument(document);
+      await container["refreshWebview"]();
+
+      assert.deepStrictEqual(writes.slice(0, 2), [
+        "",
+        originalHtml,
+      ]);
+      const preview = await (await fetch(await container.getBrowserUrl())).text();
+      assert.match(preview, /Updated/);
+    } finally {
+      container.onDidCloseTextDocument(document);
+    }
+  });
 });
