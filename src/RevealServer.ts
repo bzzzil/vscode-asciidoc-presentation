@@ -117,6 +117,8 @@ export class RevealServer {
   private readonly websocketServer: WebSocketServer;
   private readonly websocketPath: string = "/refresh";
   private readonly _ready: Promise<void>;
+  private rejectStartup?: (error: Error) => void;
+  private stopped = false;
   private logger: (line: string) => void;
   private revealSlides: RevealSlides;
   private currentSlide?: SlideChangedMessage;
@@ -236,10 +238,16 @@ export class RevealServer {
     });
 
     this._ready = new Promise((resolve, reject) => {
+      this.rejectStartup = reject;
       const listenAddress = parseListenAddress(remoteControlListen);
-      this.server.once("error", reject);
+      const onStartupError = (error: Error) => {
+        this.rejectStartup = undefined;
+        reject(error);
+      };
+      this.server.once("error", onStartupError);
       this.server.listen(listenAddress?.port ?? 0, listenAddress?.host ?? "127.0.0.1", () => {
-        this.server.off("error", reject);
+        this.server.off("error", onStartupError);
+        this.rejectStartup = undefined;
         logger(`asciidoc presentation server started at ${this.serverUrl}`);
         if (listenAddress) {
           logger(`Remote listener configured at ${remoteControlListen}. Access is not authenticated.`);
@@ -325,6 +333,12 @@ export class RevealServer {
   }
 
   public shutdown() {
+    if (this.stopped) {
+      return;
+    }
+    this.stopped = true;
+    this.rejectStartup?.(new Error("Presentation server shut down before starting."));
+    this.rejectStartup = undefined;
     this.logger("asciidoc presentation server shutdown");
     this.websocketServer.clients.forEach((client) => client.close(1001, "Server shutting down"));
     this.websocketServer.close();

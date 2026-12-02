@@ -125,6 +125,22 @@ suite("RevealServer Tests", () => {
     }
   });
 
+  test("settles readiness when shut down before listening", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Presentation\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined);
+    const ready = assert.rejects(server.ready, /shut down before starting/);
+    server.shutdown();
+    server.shutdown();
+    await ready;
+    assert.strictEqual(server.serverUrl, null);
+  });
+
   test("binds a bracketed IPv6 listener", async function () {
     const reservation = net.createServer();
     try {
