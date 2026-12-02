@@ -26,6 +26,7 @@
     nav button { min-height: 60px; font-size: 20px; border-radius: 10px; border: 0; background: #333; color: #fff; }
     nav button.primary { background: #2f6fed; }
     nav button:active { filter: brightness(1.4); }
+    nav button:disabled { opacity: .4; }
   </style>
 </head>
 <body>
@@ -48,10 +49,10 @@
     <div class="preview" id="next-preview" hidden><iframe title="Next slide preview"></iframe></div>
   </main>
   <nav>
-    <button data-action="prev" aria-label="Previous slide">◀ Previous</button>
-    <button data-action="next" class="primary" aria-label="Next slide">Next ▶</button>
-    <button data-action="up" aria-label="Move up">▲ Up</button>
-    <button data-action="down" aria-label="Move down">▼ Down</button>
+    <button data-action="prev" aria-label="Previous slide" disabled>◀ Previous</button>
+    <button data-action="next" class="primary" aria-label="Next slide" disabled>Next ▶</button>
+    <button data-action="up" aria-label="Move up" disabled>▲ Up</button>
+    <button data-action="down" aria-label="Move down" disabled>▼ Down</button>
   </nav>
   <script>
     (function () {
@@ -72,46 +73,95 @@
         el.textContent = text || emptyText;
         el.className = text ? '' : 'empty';
       };
-      var setPreview = function (id, position) {
-        var container = $(id);
-        var frame = container.querySelector('iframe');
-        if (!position) {
-          container.hidden = true;
-          frame.removeAttribute('src');
-          return;
+      var previews = {
+        current: {
+          container: $('current-preview'),
+          frame: $('current-preview').querySelector('iframe'),
+          position: null,
+          ready: false
+        },
+        next: {
+          container: $('next-preview'),
+          frame: $('next-preview').querySelector('iframe'),
+          position: null,
+          ready: false
         }
+      };
+      var previewUrl = function (position) {
         var url = new URL('/', location.origin);
         ['receiver', 'progress=false', 'history=false', 'transition=none', 'autoSlide=0',
-          'backgroundTransition=none', 'scrollActivationWidth=false', 'controls=false', 'keyboard=false']
-          .forEach(function (setting) {
+          'backgroundTransition=none', 'scrollActivationWidth=false', 'controls=false', 'keyboard=false',
+          'postMessageEvents=true'].forEach(function (setting) {
             var parts = setting.split('=');
             url.searchParams.set(parts[0], parts[1] || '');
           });
-        url.hash = '#/' + position.slide_h + '/' + position.slide_v +
-          (position.fragment >= 0 ? '/' + position.fragment : '');
-        if (frame.src !== url.href) { frame.src = url.href; }
-        container.hidden = false;
+        url.hash = '#/' + position.slide_h + '/' + position.slide_v;
+        return url.href;
+      };
+      var sendPreviewPosition = function (preview) {
+        if (!preview.ready || !preview.position) { return; }
+        preview.frame.contentWindow.postMessage(JSON.stringify({
+          method: 'slide',
+          args: [
+            preview.position.slide_h,
+            preview.position.slide_v,
+            Number.isInteger(preview.position.fragment) ? preview.position.fragment : -1
+          ]
+        }), location.origin);
+      };
+      window.addEventListener('message', function (event) {
+        if (event.origin !== location.origin) { return; }
+        var preview = Object.keys(previews).map(function (key) { return previews[key]; })
+          .find(function (entry) { return event.source === entry.frame.contentWindow; });
+        if (!preview || typeof event.data !== 'string') { return; }
+        var message;
+        try { message = JSON.parse(event.data); } catch (e) { return; }
+        if (message.namespace === 'reveal' && message.eventName === 'ready') {
+          preview.ready = true;
+          sendPreviewPosition(preview);
+        }
+      });
+      var setPreview = function (id, position) {
+        var preview = previews[id];
+        if (!position) {
+          preview.position = null;
+          preview.ready = false;
+          preview.container.hidden = true;
+          preview.frame.removeAttribute('src');
+          return;
+        }
+        preview.position = position;
+        preview.container.hidden = false;
+        if (preview.frame.getAttribute('src') === null) {
+          preview.frame.src = previewUrl(position);
+        } else {
+          sendPreviewPosition(preview);
+        }
       };
       var render = function (state) {
+        document.querySelectorAll('nav button').forEach(function (button) {
+          var action = button.getAttribute('data-action');
+          button.disabled = !state || state.routes[action] !== true;
+        });
         if (!state) {
           $('position').textContent = '–';
           $('title').textContent = '';
           setText($('notes'), '', 'Waiting for the presentation… Open it in a browser on the presenting computer.');
           setText($('next'), '', '–');
-          setPreview('current-preview', null);
-          setPreview('next-preview', null);
+          setPreview('current', null);
+          setPreview('next', null);
           return;
         }
         $('position').textContent = (state.index + 1) + ' / ' + state.total;
         $('title').textContent = state.title;
         setText($('notes'), state.notes, 'No notes for this slide.');
         setText($('next'), state.next ? state.next.title || '(untitled slide)' : '', 'End of presentation.');
-        setPreview('current-preview', {
+        setPreview('current', {
           slide_h: state.slide_h,
           slide_v: state.slide_v,
           fragment: state.fragment
         });
-        setPreview('next-preview', state.next);
+        setPreview('next', state.next);
       };
 
       var socket;
@@ -137,7 +187,7 @@
 
       document.querySelectorAll('nav button').forEach(function (button) {
         button.onclick = function () {
-          if (socket && socket.readyState === WebSocket.OPEN) {
+          if (!button.disabled && socket && socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({ cmd: 'navigate', action: button.getAttribute('data-action') }));
           }
         };

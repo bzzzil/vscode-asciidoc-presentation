@@ -30,10 +30,18 @@ export type PresenterSlide = PresenterSlideInfo & {
   slide_v: number;
 };
 
+export type PresenterRoutes = {
+  prev: boolean;
+  next: boolean;
+  up: boolean;
+  down: boolean;
+};
+
 export type PresenterState = {
   index: number;
   total: number;
   fragment: number;
+  routes: PresenterRoutes;
   slide_h: number;
   slide_v: number;
   title: string;
@@ -92,6 +100,27 @@ function parsePresenterSlide(value: unknown): PresenterSlide | undefined {
   };
 }
 
+function parsePresenterRoutes(value: unknown): PresenterRoutes | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const data = value as Record<string, unknown>;
+  if (
+    typeof data.prev !== "boolean" ||
+    typeof data.next !== "boolean" ||
+    typeof data.up !== "boolean" ||
+    typeof data.down !== "boolean"
+  ) {
+    return undefined;
+  }
+  return {
+    prev: data.prev,
+    next: data.next,
+    up: data.up,
+    down: data.down,
+  };
+}
+
 export function parsePresenterStateMessage(message: string): PresenterState | undefined {
   let value: unknown;
   try {
@@ -109,10 +138,12 @@ export function parsePresenterStateMessage(message: string): PresenterState | un
   }
   const current = parsePresenterSlide(state);
   const next = state.next === null ? null : parsePresenterSlide(state.next);
+  const routes = parsePresenterRoutes(state.routes);
   const { index, total, fragment } = state;
   if (
     !current ||
     next === undefined ||
+    !routes ||
     typeof index !== "number" ||
     !Number.isSafeInteger(index) ||
     index < 0 ||
@@ -130,6 +161,7 @@ export function parsePresenterStateMessage(message: string): PresenterState | un
     index,
     total,
     fragment,
+    routes,
     ...current,
     next,
   };

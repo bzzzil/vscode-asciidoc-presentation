@@ -515,6 +515,12 @@ suite("RevealServer Tests", () => {
       fragment: -1,
       slide_h: 0,
       slide_v: 0,
+      routes: {
+        prev: false,
+        next: true,
+        up: false,
+        down: true,
+      },
       title: "A",
       notes: "n",
       next: {
@@ -548,6 +554,21 @@ suite("RevealServer Tests", () => {
           state: {
             ...state,
             index: 2,
+          },
+        }),
+      ),
+      undefined,
+    );
+    assert.strictEqual(
+      parsePresenterStateMessage(
+        JSON.stringify({
+          cmd: "presenterState",
+          state: {
+            ...state,
+            routes: {
+              ...state.routes,
+              up: "false",
+            },
           },
         }),
       ),
@@ -630,6 +651,9 @@ suite("RevealServer Tests", () => {
     }
     const reveal = {
       isReady: () => false,
+      getConfig: () => ({
+        rtl: false,
+      }),
       addEventListener: (event: string, callback: () => void) => {
         events[event] = callback;
       },
@@ -644,7 +668,7 @@ suite("RevealServer Tests", () => {
           v,
           f,
         ]),
-      next: () => navigations.push("next"),
+      right: () => navigations.push("right"),
     };
 
     vm.runInNewContext(script, {
@@ -678,8 +702,361 @@ suite("RevealServer Tests", () => {
         1,
         -1,
       ],
-      "next",
+      "right",
     ]);
+  });
+
+  test("publishes the next horizontal slide and route availability", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const template = await fs.promises.readFile(
+      path.join(extension.extensionPath, "views", "browser-refresh-script.ejs"),
+      "utf8",
+    );
+    const html = ejs.render(template, {
+      isPreview: true,
+      websocketPath: "/refresh",
+    });
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+    assert.ok(script);
+
+    const makeSlide = (title: string, h: number, v: number) => ({
+      nodeName: "SECTION",
+      textContent: title,
+      classList: {
+        contains: () => false,
+      },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      cloneNode: () => ({
+        textContent: title,
+        querySelectorAll: () => [],
+      }),
+      position: {
+        h,
+        v,
+        f: -1,
+      },
+    });
+    const previousSlide = makeSlide("Previous", 0, 0);
+    const currentSlide = makeSlide("Current vertical slide", 1, 1);
+    const followingVertical = makeSlide("Following vertical slide", 1, 2);
+    const nextHorizontal = makeSlide("Next horizontal slide", 2, 0);
+    const nextStack = {
+      classList: {
+        contains: (name: string) => name === "stack",
+      },
+      children: [
+        nextHorizontal,
+      ],
+    };
+    const messages: string[] = [];
+    const sockets: Array<{
+      onopen?: () => void;
+      readyState: number;
+    }> = [];
+    const fakeWindow: {
+      parent?: unknown;
+      location: {
+        protocol: string;
+        host: string;
+      };
+      setTimeout: () => number;
+    } = {
+      location: {
+        protocol: "http:",
+        host: "localhost:3000",
+      },
+      setTimeout: () => 1,
+    };
+    fakeWindow.parent = fakeWindow;
+    class FakeWebSocket {
+      static OPEN = 1;
+      onopen?: () => void;
+      readyState = 1;
+      constructor(_url: string) {
+        sockets.push(this);
+      }
+      send(message: string) {
+        messages.push(message);
+      }
+    }
+    const reveal = {
+      isReady: () => true,
+      addEventListener: () => undefined,
+      getConfig: () => ({
+        rtl: false,
+        loop: false,
+      }),
+      getIndices: (slide?: typeof currentSlide) => (slide ? slide.position : currentSlide.position),
+      getSlides: () => [
+        previousSlide,
+        currentSlide,
+        followingVertical,
+        nextHorizontal,
+      ],
+      getHorizontalSlides: () => [
+        previousSlide,
+        {
+          classList: {
+            contains: () => true,
+          },
+        },
+        nextStack,
+      ],
+      getCurrentSlide: () => currentSlide,
+      getSlideNotes: () => null,
+      availableRoutes: () => ({
+        left: true,
+        right: true,
+        up: true,
+        down: false,
+      }),
+    };
+    class FakeDOMParser {
+      parseFromString() {
+        return {
+          body: {
+            textContent: "",
+          },
+        };
+      }
+    }
+
+    vm.runInNewContext(script, {
+      window: fakeWindow,
+      location: fakeWindow.location,
+      WebSocket: FakeWebSocket,
+      Reveal: reveal,
+      URL,
+      DOMParser: FakeDOMParser,
+    });
+    sockets[0].onopen?.();
+    assert.strictEqual(messages.length, 1);
+    const state = JSON.parse(messages[0]).state;
+    assert.strictEqual(state.title, "Current vertical slide");
+    assert.deepStrictEqual(state.routes, {
+      prev: true,
+      next: true,
+      up: true,
+      down: false,
+    });
+    assert.deepStrictEqual(state.next, {
+      title: "Next horizontal slide",
+      notes: "",
+      slide_h: 2,
+      slide_v: 0,
+    });
+  });
+
+  test("keeps slide previews loaded and disables unavailable navigation buttons", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const template = await fs.promises.readFile(path.join(extension.extensionPath, "views", "presenter.ejs"), "utf8");
+    const html = ejs.render(template, {
+      websocketPath: "/refresh",
+    });
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+    assert.ok(script);
+
+    const sentToFrames: string[][] = [
+      [],
+      [],
+    ];
+    class FakeFrame {
+      private source: string | null = null;
+      contentWindow: {
+        postMessage: (message: string, targetOrigin: string) => void;
+      };
+      constructor(index: number) {
+        this.contentWindow = {
+          postMessage: (message) => sentToFrames[index].push(message),
+        };
+      }
+      get src() {
+        return this.source || "";
+      }
+      set src(value: string) {
+        this.source = value;
+      }
+      getAttribute(name: string) {
+        return name === "src" ? this.source : null;
+      }
+      removeAttribute(name: string) {
+        if (name === "src") {
+          this.source = null;
+        }
+      }
+    }
+    const currentFrame = new FakeFrame(0);
+    const nextFrame = new FakeFrame(1);
+    const makeElement = () => ({
+      textContent: "",
+      className: "",
+      hidden: false,
+      disabled: false,
+    });
+    const currentContainer = {
+      ...makeElement(),
+      querySelector: () => currentFrame,
+    };
+    const nextContainer = {
+      ...makeElement(),
+      querySelector: () => nextFrame,
+    };
+    const elements: Record<string, object> = {
+      clock: makeElement(),
+      timer: makeElement(),
+      status: makeElement(),
+      position: makeElement(),
+      title: makeElement(),
+      notes: makeElement(),
+      next: makeElement(),
+      "current-preview": currentContainer,
+      "next-preview": nextContainer,
+    };
+    type MockButton = {
+      disabled: boolean;
+      onclick?: () => void;
+      getAttribute: (name: string) => string | null;
+    };
+    const buttons: MockButton[] = [
+      "prev",
+      "next",
+      "up",
+      "down",
+    ].map((action) => ({
+      disabled: true,
+      getAttribute: (name) => (name === "data-action" ? action : null),
+    }));
+    const document = {
+      getElementById: (id: string) => elements[id],
+      querySelectorAll: () => buttons,
+    };
+    const messageListeners: Array<(event: { origin: string; source: unknown; data: string }) => void> = [];
+    const location = {
+      origin: "http://localhost:3000",
+      protocol: "http:",
+      host: "localhost:3000",
+    };
+    const fakeWindow = {
+      location,
+      addEventListener: (
+        event: string,
+        listener: (event: { origin: string; source: unknown; data: string }) => void,
+      ) => {
+        if (event === "message") {
+          messageListeners.push(listener);
+        }
+      },
+    };
+    const sockets: Array<{
+      readyState: number;
+      onopen?: () => void;
+      onmessage?: (event: { data: string }) => void;
+    }> = [];
+    class FakeWebSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onopen?: () => void;
+      onmessage?: (event: { data: string }) => void;
+      constructor(_url: string) {
+        sockets.push(this);
+      }
+      send(_message: string) {}
+      close() {}
+    }
+
+    vm.runInNewContext(script, {
+      window: fakeWindow,
+      document,
+      location,
+      WebSocket: FakeWebSocket,
+      URL,
+      setInterval: () => 1,
+      setTimeout: () => 1,
+    });
+    sockets[0].readyState = FakeWebSocket.OPEN;
+    sockets[0].onopen?.();
+    const state = {
+      index: 1,
+      total: 4,
+      fragment: -1,
+      slide_h: 1,
+      slide_v: 1,
+      title: "Current",
+      notes: "Notes",
+      routes: {
+        prev: true,
+        next: true,
+        up: true,
+        down: false,
+      },
+      next: {
+        title: "Next",
+        notes: "",
+        slide_h: 2,
+        slide_v: 0,
+      },
+    };
+    sockets[0].onmessage?.({
+      data: JSON.stringify({
+        cmd: "presenterState",
+        state,
+      }),
+    });
+    const firstCurrentSource = currentFrame.src;
+    const firstNextSource = nextFrame.src;
+    assert.match(firstCurrentSource, /#\/1\/1$/);
+    assert.match(firstNextSource, /#\/2\/0$/);
+    assert.deepStrictEqual(
+      buttons.map((button) => button.disabled),
+      [
+        false,
+        false,
+        false,
+        true,
+      ],
+    );
+
+    messageListeners[0]({
+      origin: location.origin,
+      source: currentFrame.contentWindow,
+      data: JSON.stringify({
+        namespace: "reveal",
+        eventName: "ready",
+      }),
+    });
+    assert.deepStrictEqual(JSON.parse(sentToFrames[0][0]), {
+      method: "slide",
+      args: [
+        1,
+        1,
+        -1,
+      ],
+    });
+
+    const updatedState = {
+      ...state,
+      slide_v: 2,
+      title: "Updated",
+    };
+    sockets[0].onmessage?.({
+      data: JSON.stringify({
+        cmd: "presenterState",
+        state: updatedState,
+      }),
+    });
+    assert.strictEqual(currentFrame.src, firstCurrentSource);
+    assert.strictEqual(nextFrame.src, firstNextSource);
+    assert.deepStrictEqual(JSON.parse(sentToFrames[0][1]), {
+      method: "slide",
+      args: [
+        1,
+        2,
+        -1,
+      ],
+    });
   });
 
   test("serves a presenter page and relays state and navigation without mirroring slides", async () => {
@@ -704,6 +1081,7 @@ suite("RevealServer Tests", () => {
       assert.match(page, /toLocaleTimeString/);
       assert.match(page, /data-action="up"/);
       assert.match(page, /data-action="down"/);
+      assert.match(page, /data-action="prev"[^>]*disabled/);
 
       const open = async () => {
         const client = new ClientWebSocket(`${serverUrl}/refresh`, {
@@ -733,6 +1111,12 @@ suite("RevealServer Tests", () => {
         fragment: -1,
         slide_h: 1,
         slide_v: 0,
+        routes: {
+          prev: true,
+          next: true,
+          up: false,
+          down: false,
+        },
         title: "<b>T</b>",
         notes: "",
         next: null,

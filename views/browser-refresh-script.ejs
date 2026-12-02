@@ -55,7 +55,7 @@
         };
         let lastPresenterState;
         const sendPresenterState = function() {
-            if (!socket || socket.readyState !== WebSocket.OPEN) {
+            if (!revealReady || !socket || socket.readyState !== WebSocket.OPEN) {
                 return;
             }
             const slides = Reveal.getSlides();
@@ -64,13 +64,32 @@
             if (index < 0) {
                 return;
             }
+            const position = getSlidePosition();
+            const horizontalSlides = Reveal.getHorizontalSlides();
+            const rtl = Reveal.getConfig().rtl;
+            const loop = Reveal.getConfig().loop && horizontalSlides.length > 1;
+            const nextHorizontalIndex = position.h + 1;
+            const wrappedNextHorizontalIndex = loop
+                ? (nextHorizontalIndex + horizontalSlides.length) % horizontalSlides.length
+                : nextHorizontalIndex;
+            const nextHorizontal = horizontalSlides[wrappedNextHorizontalIndex];
+            const nextSlide = nextHorizontal && nextHorizontal.classList.contains("stack")
+                ? Array.from(nextHorizontal.children).find(function(element) { return element.nodeName === "SECTION"; })
+                : nextHorizontal;
+            const availableRoutes = Reveal.availableRoutes();
             const message = JSON.stringify({
                 cmd: "presenterState",
                 state: Object.assign({
                     index: index,
                     total: slides.length,
-                    fragment: getSlidePosition().f
-                }, slideInfo(current), { next: slideInfo(slides[index + 1]) })
+                    fragment: position.f,
+                    routes: {
+                        prev: position.h > 0 || loop,
+                        next: position.h < horizontalSlides.length - 1 || loop,
+                        up: availableRoutes.up,
+                        down: availableRoutes.down
+                    }
+                }, slideInfo(current), { next: slideInfo(nextSlide) })
             });
             if (message !== lastPresenterState) {
                 lastPresenterState = message;
@@ -84,9 +103,17 @@
                 pendingNavigation.push(action);
                 return;
             }
-            const actions = { next: Reveal.next, prev: Reveal.prev, up: Reveal.up, down: Reveal.down, left: Reveal.left, right: Reveal.right };
+            const rtl = Reveal.getConfig().rtl;
+            const actions = {
+                next: rtl ? Reveal.left : Reveal.right,
+                prev: rtl ? Reveal.right : Reveal.left,
+                up: Reveal.up,
+                down: Reveal.down,
+                left: Reveal.left,
+                right: Reveal.right
+            };
             if (actions[action]) {
-                actions[action]();
+                actions[action]({ skipFragments: true });
             }
         };
         let pendingRemoteSlide;
