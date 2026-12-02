@@ -42,6 +42,10 @@ AsciiDoc Presentations requires base extension [AsciiDoc](https://marketplace.vi
 
 Remote access is off by default; the preview uses a dynamic port on `127.0.0.1`. To allow another device to view and control a presentation, set `asciiDocPresentation.remoteControl.listen` to the host interface and fixed port, for example `192.168.1.10:3000`. Use `[::1]:3000` for IPv6 or `0.0.0.0:3000` / `[::]:3000` to listen on all interfaces. Open `http://192.168.1.10:3000/` on the other device; slide navigation is synchronized between connected browsers. Hostnames may be used if they resolve to a local interface. The server reports startup and errors in the `asciiDocPresentation` output channel.
 
+#### Phone presenter view
+
+Open `http://192.168.1.10:3000/presenter` on a phone while the presentation is open in a browser (the audience view, `/`) on the presenting computer. The phone shows a timer (Start/Pause/Reset, kept on the phone), the slide position, the current slide title and speaker notes (shown as plain text), and the next slide's title; **Previous**/**Next** buttons drive the audience browser. The audience view is never mirrored to the phone. Without a connected audience browser the phone shows a waiting message; the last slide shows "End of presentation."; slides without notes show "No notes for this slide."
+
 The configured listener serves the presentation and files in its document directory **without authentication or encryption**. Anyone who can reach it can view and control the presentation; use it only on a trusted network and clear the setting when finished. WebSocket connections require the page origin to match the request host, but this is not authentication. Settings apply when a presentation server is created; close and reopen the document to apply changes. A fixed port can be used by only one presentation server at a time; a conflicting or invalid address prevents that server from starting.
 
 ### Export to reveal.js html file
