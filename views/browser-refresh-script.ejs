@@ -41,15 +41,16 @@
                 return null;
             }
             const heading = slide.querySelector("h1, h2, h3, h4, h5, h6");
-            const noteElements = Array.from(slide.querySelectorAll("aside.notes"));
-            const notes = noteElements.length > 0
-                ? noteElements.map(function(element) { return element.innerText || element.textContent || ""; }).join("\n\n")
-                : (slide.getAttribute("data-notes") || "");
+            const notesHtml = Reveal.getSlideNotes(slide) || "";
+            const notesDocument = new DOMParser().parseFromString(notesHtml, "text/html");
+            const position = Reveal.getIndices(slide);
             const clone = slide.cloneNode(true);
             clone.querySelectorAll("aside.notes").forEach(function(element) { element.remove(); });
             return {
                 title: (heading ? textOf(heading, 200) : textOf(clone, 200)),
-                notes: notes.trim().slice(0, 8000)
+                notes: (notesDocument.body.textContent || "").trim().slice(0, 8000),
+                slide_h: position.h,
+                slide_v: position.v
             };
         };
         let lastPresenterState;

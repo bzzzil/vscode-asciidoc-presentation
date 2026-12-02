@@ -511,11 +511,15 @@ suite("RevealServer Tests", () => {
       index: 0,
       total: 2,
       fragment: -1,
+      slide_h: 0,
+      slide_v: 0,
       title: "A",
       notes: "n",
       next: {
         title: "B",
         notes: "x",
+        slide_h: 1,
+        slide_v: 0,
       },
     };
     assert.deepStrictEqual(
@@ -530,6 +534,8 @@ suite("RevealServer Tests", () => {
         next: {
           title: "B",
           notes: "x",
+          slide_h: 1,
+          slide_v: 0,
         },
       },
     );
@@ -557,6 +563,18 @@ suite("RevealServer Tests", () => {
       ),
       undefined,
     );
+    assert.strictEqual(
+      parsePresenterStateMessage(
+        JSON.stringify({
+          cmd: "presenterState",
+          state: {
+            ...state,
+            slide_h: -1,
+          },
+        }),
+      ),
+      undefined,
+    );
     assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"next"}'), "next");
     assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"reload"}'), undefined);
   });
@@ -578,6 +596,9 @@ suite("RevealServer Tests", () => {
       assert.ok(serverUrl);
       const page = await (await fetch(`${serverUrl}/presenter`)).text();
       assert.match(page, /name="viewport"/);
+      assert.match(page, /Current slide preview/);
+      assert.match(page, /Next slide preview/);
+      assert.match(page, /toLocaleTimeString/);
 
       const open = async () => {
         const client = new ClientWebSocket(`${serverUrl}/refresh`, {
@@ -605,6 +626,8 @@ suite("RevealServer Tests", () => {
         index: 1,
         total: 3,
         fragment: -1,
+        slide_h: 1,
+        slide_v: 0,
         title: "<b>T</b>",
         notes: "",
         next: null,
