@@ -25,13 +25,20 @@ export type PresenterSlideInfo = {
   notes: string;
 };
 
+export type PresenterSlide = PresenterSlideInfo & {
+  slide_h: number;
+  slide_v: number;
+};
+
 export type PresenterState = {
   index: number;
   total: number;
   fragment: number;
+  slide_h: number;
+  slide_v: number;
   title: string;
   notes: string;
-  next: PresenterSlideInfo | null;
+  next: PresenterSlide | null;
 };
 
 export const navigateActions = [
@@ -61,6 +68,30 @@ function parseSlideInfo(value: unknown): PresenterSlideInfo | undefined {
   };
 }
 
+function parsePresenterSlide(value: unknown): PresenterSlide | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const data = value as Record<string, unknown>;
+  const slideInfo = parseSlideInfo(data);
+  if (
+    !slideInfo ||
+    typeof data.slide_h !== "number" ||
+    !Number.isSafeInteger(data.slide_h) ||
+    data.slide_h < 0 ||
+    typeof data.slide_v !== "number" ||
+    !Number.isSafeInteger(data.slide_v) ||
+    data.slide_v < 0
+  ) {
+    return undefined;
+  }
+  return {
+    ...slideInfo,
+    slide_h: data.slide_h,
+    slide_v: data.slide_v,
+  };
+}
+
 export function parsePresenterStateMessage(message: string): PresenterState | undefined {
   let value: unknown;
   try {
@@ -76,8 +107,8 @@ export function parsePresenterStateMessage(message: string): PresenterState | un
   if (data.cmd !== "presenterState" || !state || typeof state !== "object" || Array.isArray(state)) {
     return undefined;
   }
-  const current = parseSlideInfo(state);
-  const next = state.next === null ? null : parseSlideInfo(state.next);
+  const current = parsePresenterSlide(state);
+  const next = state.next === null ? null : parsePresenterSlide(state.next);
   const { index, total, fragment } = state;
   if (
     !current ||

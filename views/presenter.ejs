@@ -11,14 +11,17 @@
     header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: #1d1d1d; }
     #status { font-size: 13px; color: #aaa; }
     #status.ok { color: #6c6; }
-    #timer { font-size: 28px; font-variant-numeric: tabular-nums; }
-    .small { padding: 6px 10px; font-size: 14px; border-radius: 6px; border: 1px solid #444; background: #2a2a2a; color: #eee; }
+    #clock { font-size: 22px; font-variant-numeric: tabular-nums; }
+    #timer { color: #aaa; font-size: 14px; font-variant-numeric: tabular-nums; }
     main { flex: 1; overflow-y: auto; padding: 12px; }
     .label { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #888; }
     #title { font-size: 22px; font-weight: 600; margin: 2px 0 10px; }
     #notes { white-space: pre-wrap; font-size: 22px; margin-bottom: 16px; }
     #notes.empty, #next.empty { color: #777; font-style: italic; }
     #next { padding: 10px; border-radius: 8px; background: #1d1d1d; }
+    .preview { margin: 4px 0 12px; overflow: hidden; border-radius: 8px; background: #000; aspect-ratio: 16 / 9; }
+    .preview iframe { display: block; width: 100%; height: 100%; border: 0; }
+    .preview[hidden] { display: none; }
     nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: #1d1d1d; }
     nav button { min-height: 72px; font-size: 22px; border-radius: 10px; border: 0; background: #333; color: #fff; }
     nav button.primary { background: #2f6fed; }
@@ -28,21 +31,21 @@
 <body>
   <header>
     <div>
-      <div id="timer">00:00</div>
+      <div id="clock"></div>
+      <div id="timer">Elapsed 00:00:00</div>
       <div id="status">Connecting…</div>
-    </div>
-    <div>
-      <button class="small" id="toggle">Start</button>
-      <button class="small" id="reset">Reset</button>
     </div>
   </header>
   <main>
     <div class="label">Slide <span id="position">–</span></div>
     <div id="title"></div>
+    <div class="label">Current slide</div>
+    <div class="preview" id="current-preview" hidden><iframe title="Current slide preview"></iframe></div>
     <div class="label">Notes</div>
     <div id="notes" class="empty">Waiting for the presentation…</div>
     <div class="label">Next</div>
     <div id="next" class="empty">–</div>
+    <div class="preview" id="next-preview" hidden><iframe title="Next slide preview"></iframe></div>
   </main>
   <nav>
     <button data-action="prev">◀ Previous</button>
@@ -51,31 +54,41 @@
   <script>
     (function () {
       var $ = function (id) { return document.getElementById(id); };
-      var timerKey = 'asciidocPresentationTimer';
-      // Timer: elapsed ms accumulated while paused plus the running segment; kept across reloads.
-      var timer = { elapsed: 0, startedAt: null };
-      try { timer = Object.assign(timer, JSON.parse(localStorage.getItem(timerKey) || '{}')); } catch (e) {}
-      var saveTimer = function () { try { localStorage.setItem(timerKey, JSON.stringify(timer)); } catch (e) {} };
-      var elapsed = function () { return timer.elapsed + (timer.startedAt ? Date.now() - timer.startedAt : 0); };
+      var timerStartedAt = Date.now();
       var pad = function (n) { return (n < 10 ? '0' : '') + n; };
       var renderTimer = function () {
-        var s = Math.floor(elapsed() / 1000);
+        var now = new Date();
+        var s = Math.floor((Date.now() - timerStartedAt) / 1000);
         var h = Math.floor(s / 3600);
-        $('timer').textContent = (h ? h + ':' : '') + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
-        $('toggle').textContent = timer.startedAt ? 'Pause' : (timer.elapsed ? 'Resume' : 'Start');
+        $('clock').textContent = now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit' });
+        $('timer').textContent = 'Elapsed ' + pad(h) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
       };
-      $('toggle').onclick = function () {
-        if (timer.startedAt) { timer.elapsed = elapsed(); timer.startedAt = null; }
-        else { timer.startedAt = Date.now(); }
-        saveTimer(); renderTimer();
-      };
-      $('reset').onclick = function () { timer = { elapsed: 0, startedAt: null }; saveTimer(); renderTimer(); };
-      setInterval(renderTimer, 500);
+      setInterval(renderTimer, 1000);
       renderTimer();
 
       var setText = function (el, text, emptyText) {
         el.textContent = text || emptyText;
         el.className = text ? '' : 'empty';
+      };
+      var setPreview = function (id, position) {
+        var container = $(id);
+        var frame = container.querySelector('iframe');
+        if (!position) {
+          container.hidden = true;
+          frame.removeAttribute('src');
+          return;
+        }
+        var url = new URL('/', location.origin);
+        ['receiver', 'progress=false', 'history=false', 'transition=none', 'autoSlide=0',
+          'backgroundTransition=none', 'scrollActivationWidth=false', 'controls=false', 'keyboard=false']
+          .forEach(function (setting) {
+            var parts = setting.split('=');
+            url.searchParams.set(parts[0], parts[1] || '');
+          });
+        url.hash = '#/' + position.slide_h + '/' + position.slide_v +
+          (position.fragment >= 0 ? '/' + position.fragment : '');
+        if (frame.src !== url.href) { frame.src = url.href; }
+        container.hidden = false;
       };
       var render = function (state) {
         if (!state) {
@@ -83,12 +96,20 @@
           $('title').textContent = '';
           setText($('notes'), '', 'Waiting for the presentation… Open it in a browser on the presenting computer.');
           setText($('next'), '', '–');
+          setPreview('current-preview', null);
+          setPreview('next-preview', null);
           return;
         }
         $('position').textContent = (state.index + 1) + ' / ' + state.total;
         $('title').textContent = state.title;
         setText($('notes'), state.notes, 'No notes for this slide.');
         setText($('next'), state.next ? state.next.title || '(untitled slide)' : '', 'End of presentation.');
+        setPreview('current-preview', {
+          slide_h: state.slide_h,
+          slide_v: state.slide_v,
+          fragment: state.fragment
+        });
+        setPreview('next-preview', state.next);
       };
 
       var socket;
