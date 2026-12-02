@@ -20,7 +20,7 @@ type SlideChangedMessage = {
   fragment?: number;
 };
 
-export function parseListenAddress(value: unknown):
+function parseListenAddress(value: unknown):
   | {
       host: string;
       port: number;
@@ -35,20 +35,16 @@ export function parseListenAddress(value: unknown):
     throw invalid();
   }
   const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(value);
-  if (!match) {
+  if (!match || match[0] !== value) {
     throw invalid();
   }
   const host = match[1] ?? match[2];
   const port = Number(match[3]);
-  const validHostname =
-    host.length <= 253 &&
-    !/^[\d.]+$/.test(host) &&
-    host.split(".").every((label) => /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(label));
   if (
     !Number.isInteger(port) ||
     port < 1 ||
     port > 65535 ||
-    (match[1] ? net.isIP(host) !== 6 || host.includes("%") : net.isIP(host) !== 4 && !validHostname)
+    (match[1] !== undefined && (net.isIP(host) !== 6 || host.includes("%")))
   ) {
     throw invalid();
   }
