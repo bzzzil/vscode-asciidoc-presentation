@@ -1,4 +1,5 @@
 import * as assert from "assert";
+import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as net from "net";
 import * as os from "os";
@@ -114,8 +115,7 @@ suite("ContainerManager Tests", function () {
 
   test("closes the server and preview, then creates a new container when a file is reopened", async () => {
     const previousDirectory = process.cwd();
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "asciidoc-dispose-"));
-    const file = path.join(directory, "slides.adoc");
+    const file = path.join(os.tmpdir(), `asciidoc-dispose-${randomUUID()}.adoc`);
     fs.writeFileSync(file, "= Lifecycle\n\n== Slide\n");
     const document = await vscode.workspace.openTextDocument(file);
     let editor = await vscode.window.showTextDocument(document);
@@ -162,7 +162,6 @@ suite("ContainerManager Tests", function () {
       container?.onDidCloseTextDocument(document);
       process.chdir(previousDirectory);
       fs.unlinkSync(file);
-      fs.rmdirSync(directory);
     }
   });
 
