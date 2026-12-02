@@ -33,13 +33,66 @@
             }));
             lastSentSlide = position;
         };
+        const textOf = function(slide, limit) {
+            return (slide ? slide.textContent : "").replace(/\s+/g, " ").trim().slice(0, limit);
+        };
+        const slideInfo = function(slide) {
+            if (!slide) {
+                return null;
+            }
+            const heading = slide.querySelector("h1, h2, h3, h4, h5, h6");
+            const noteElements = Array.from(slide.querySelectorAll("aside.notes"));
+            const notes = noteElements.length > 0
+                ? noteElements.map(function(element) { return element.innerText || element.textContent || ""; }).join("\n\n")
+                : (slide.getAttribute("data-notes") || "");
+            const clone = slide.cloneNode(true);
+            clone.querySelectorAll("aside.notes").forEach(function(element) { element.remove(); });
+            return {
+                title: (heading ? textOf(heading, 200) : textOf(clone, 200)),
+                notes: notes.trim().slice(0, 8000)
+            };
+        };
+        let lastPresenterState;
+        const sendPresenterState = function() {
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                return;
+            }
+            const slides = Reveal.getSlides();
+            const current = Reveal.getCurrentSlide();
+            const index = slides.indexOf(current);
+            if (index < 0) {
+                return;
+            }
+            const message = JSON.stringify({
+                cmd: "presenterState",
+                state: Object.assign({
+                    index: index,
+                    total: slides.length,
+                    fragment: getSlidePosition().f
+                }, slideInfo(current), { next: slideInfo(slides[index + 1]) })
+            });
+            if (message !== lastPresenterState) {
+                lastPresenterState = message;
+                socket.send(message);
+            }
+        };
+        const navigate = function(action) {
+            const actions = { next: Reveal.next, prev: Reveal.prev, up: Reveal.up, down: Reveal.down, left: Reveal.left, right: Reveal.right };
+            if (actions[action]) {
+                actions[action]();
+            }
+        };
         const connect = function() {
+            lastPresenterState = undefined;
             socket = new WebSocket(websocketUrl);
+            socket.onopen = sendPresenterState;
             socket.onmessage = function(event) {
                 const data = JSON.parse(event.data)
                 if(data.cmd === 'goto') {
                     location.href = '/#/' + data.slide
                     location.reload()
+                } else if(data.cmd === 'navigate') {
+                    navigate(data.action)
                 } else if(data.cmd === 'syncSlide') {
                     const current = getSlidePosition();
                     const target = { h: data.slide_h, v: data.slide_v, f: Number.isInteger(data.fragment) ? data.fragment : -1 };
@@ -49,6 +102,7 @@
                         Reveal.slide(target.h, target.v, target.f);
                         window.setTimeout(function() {
                             applyingRemoteSlide = false;
+                            sendPresenterState();
                         }, 0);
                     }
                 }
@@ -62,9 +116,14 @@
         }
 
         connect();
-        Reveal.addEventListener('slidechanged', sendCurrentSlide);
-        Reveal.addEventListener('fragmentshown', sendCurrentSlide);
-        Reveal.addEventListener('fragmenthidden', sendCurrentSlide);
+        const onSlideEvent = function() {
+            sendCurrentSlide();
+            sendPresenterState();
+        };
+        Reveal.addEventListener('ready', onSlideEvent);
+        Reveal.addEventListener('slidechanged', onSlideEvent);
+        Reveal.addEventListener('fragmentshown', onSlideEvent);
+        Reveal.addEventListener('fragmenthidden', onSlideEvent);
     }
 </script>
 <% } %>

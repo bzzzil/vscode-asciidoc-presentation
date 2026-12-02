@@ -7,7 +7,13 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { WebSocket as ClientWebSocket } from "ws";
 import { Container } from "../Container";
-import { isAllowedWebSocketOrigin, parseSlideChangedMessage, RevealServer } from "../RevealServer";
+import {
+  isAllowedWebSocketOrigin,
+  parseNavigateMessage,
+  parsePresenterStateMessage,
+  parseSlideChangedMessage,
+  RevealServer,
+} from "../RevealServer";
 
 suite("RevealServer Tests", () => {
   let RevealSlides: typeof import("../RevealSlides").RevealSlides;
@@ -496,6 +502,163 @@ suite("RevealServer Tests", () => {
         close(sender),
         close(receiver),
       ]);
+      server.shutdown();
+    }
+  });
+
+  test("validates presenter state and navigation messages", () => {
+    const state = {
+      index: 0,
+      total: 2,
+      fragment: -1,
+      title: "A",
+      notes: "n",
+      next: {
+        title: "B",
+        notes: "x",
+      },
+    };
+    assert.deepStrictEqual(
+      parsePresenterStateMessage(
+        JSON.stringify({
+          cmd: "presenterState",
+          state,
+        }),
+      ),
+      {
+        ...state,
+        next: {
+          title: "B",
+          notes: "x",
+        },
+      },
+    );
+    assert.strictEqual(
+      parsePresenterStateMessage(
+        JSON.stringify({
+          cmd: "presenterState",
+          state: {
+            ...state,
+            index: 2,
+          },
+        }),
+      ),
+      undefined,
+    );
+    assert.strictEqual(
+      parsePresenterStateMessage(
+        JSON.stringify({
+          cmd: "presenterState",
+          state: {
+            ...state,
+            notes: 1,
+          },
+        }),
+      ),
+      undefined,
+    );
+    assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"next"}'), "next");
+    assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"reload"}'), undefined);
+  });
+
+  test("serves a presenter page and relays state and navigation without mirroring slides", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Presentation\n\n== Slide\n\nContent\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined);
+    const clients: ClientWebSocket[] = [];
+
+    try {
+      await server.ready;
+      const serverUrl = server.serverUrl;
+      assert.ok(serverUrl);
+      const page = await (await fetch(`${serverUrl}/presenter`)).text();
+      assert.match(page, /name="viewport"/);
+
+      const open = async () => {
+        const client = new ClientWebSocket(`${serverUrl}/refresh`, {
+          origin: serverUrl,
+        });
+        clients.push(client);
+        const messages: any[] = [];
+        client.on("message", (message) => messages.push(JSON.parse(message.toString())));
+        await new Promise<void>((resolve, reject) => {
+          client.once("open", resolve);
+          client.once("error", reject);
+        });
+        return messages;
+      };
+      const until = async (messages: any[], count: number) => {
+        for (let attempt = 0; attempt < 100 && messages.length < count; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        assert.ok(messages.length >= count, `expected ${count} messages, got ${JSON.stringify(messages)}`);
+      };
+
+      const audienceMessages = await open();
+      const audience = clients[0];
+      const state = {
+        index: 1,
+        total: 3,
+        fragment: -1,
+        title: "<b>T</b>",
+        notes: "",
+        next: null,
+      };
+      audience.send(
+        JSON.stringify({
+          cmd: "presenterState",
+          state,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      const presenterMessages = await open();
+      const presenter = clients[1];
+      presenter.send(
+        JSON.stringify({
+          cmd: "hello",
+          role: "presenter",
+        }),
+      );
+      await until(presenterMessages, 1);
+      assert.deepStrictEqual(presenterMessages[0], {
+        cmd: "presenterState",
+        state,
+      });
+
+      audience.send(
+        JSON.stringify({
+          cmd: "slideChanged",
+          slide_h: 1,
+          slide_v: 0,
+        }),
+      );
+      presenter.send(
+        JSON.stringify({
+          cmd: "navigate",
+          action: "next",
+        }),
+      );
+      await until(audienceMessages, 1);
+      assert.deepStrictEqual(audienceMessages[0], {
+        cmd: "navigate",
+        action: "next",
+      });
+      assert.strictEqual(presenterMessages.length, 1, "presenter must not receive audience slide sync");
+
+      audience.close();
+      await until(presenterMessages, 2);
+      assert.deepStrictEqual(presenterMessages[1], {
+        cmd: "presenterState",
+        state: null,
+      });
+    } finally {
+      clients.forEach((client) => client.terminate());
       server.shutdown();
     }
   });

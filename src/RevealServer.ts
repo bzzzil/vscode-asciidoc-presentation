@@ -20,6 +20,118 @@ type SlideChangedMessage = {
   fragment?: number;
 };
 
+export type PresenterSlideInfo = {
+  title: string;
+  notes: string;
+};
+
+export type PresenterState = {
+  index: number;
+  total: number;
+  fragment: number;
+  title: string;
+  notes: string;
+  next: PresenterSlideInfo | null;
+};
+
+export const navigateActions = [
+  "next",
+  "prev",
+  "up",
+  "down",
+  "left",
+  "right",
+] as const;
+export type NavigateAction = (typeof navigateActions)[number];
+
+const maxTitleLength = 200;
+const maxNotesLength = 8000;
+
+function parseSlideInfo(value: unknown): PresenterSlideInfo | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const data = value as Record<string, unknown>;
+  if (typeof data.title !== "string" || typeof data.notes !== "string") {
+    return undefined;
+  }
+  return {
+    title: data.title.slice(0, maxTitleLength),
+    notes: data.notes.slice(0, maxNotesLength),
+  };
+}
+
+export function parsePresenterStateMessage(message: string): PresenterState | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(message);
+  } catch {
+    return undefined;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const data = value as Record<string, unknown>;
+  const state = data.state as Record<string, unknown> | null | undefined;
+  if (data.cmd !== "presenterState" || !state || typeof state !== "object" || Array.isArray(state)) {
+    return undefined;
+  }
+  const current = parseSlideInfo(state);
+  const next = state.next === null ? null : parseSlideInfo(state.next);
+  const { index, total, fragment } = state;
+  if (
+    !current ||
+    next === undefined ||
+    typeof index !== "number" ||
+    !Number.isSafeInteger(index) ||
+    index < 0 ||
+    typeof total !== "number" ||
+    !Number.isSafeInteger(total) ||
+    total < 1 ||
+    index >= total ||
+    typeof fragment !== "number" ||
+    !Number.isSafeInteger(fragment) ||
+    fragment < -1
+  ) {
+    return undefined;
+  }
+  return {
+    index,
+    total,
+    fragment,
+    ...current,
+    next,
+  };
+}
+
+export function parseNavigateMessage(message: string): NavigateAction | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(message);
+  } catch {
+    return undefined;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const data = value as Record<string, unknown>;
+  return data.cmd === "navigate" && navigateActions.includes(data.action as NavigateAction)
+    ? (data.action as NavigateAction)
+    : undefined;
+}
+
+function parseHelloRole(message: string): "presenter" | "audience" | undefined {
+  try {
+    const data = JSON.parse(message);
+    if (data?.cmd === "hello" && (data.role === "presenter" || data.role === "audience")) {
+      return data.role;
+    }
+  } catch {
+    // ignored
+  }
+  return undefined;
+}
+
 function parseListenAddress(value: unknown):
   | {
       host: string;
@@ -122,6 +234,9 @@ export class RevealServer {
   private logger: (line: string) => void;
   private revealSlides: RevealSlides;
   private currentSlide?: SlideChangedMessage;
+  private presenterState?: PresenterState;
+  private audienceClients: WebSocket[] = [];
+  private presenterClients = new Set<WebSocket>();
 
   constructor(
     extensionPath: string,
@@ -150,7 +265,7 @@ export class RevealServer {
     this.server = http.createServer(this.app);
     this.websocketServer = new WebSocketServer({
       noServer: true,
-      maxPayload: 1024,
+      maxPayload: 64 * 1024,
     });
     this.server.on("upgrade", (request, socket, head) => {
       let requestUrl: URL;
@@ -177,6 +292,7 @@ export class RevealServer {
 
     this.websocketServer.on("connection", (ws) => {
       logger("WebSocket client connected");
+      this.audienceClients.push(ws);
       if (this.currentSlide) {
         ws.send(
           JSON.stringify({
@@ -187,17 +303,59 @@ export class RevealServer {
       }
       ws.on("close", () => {
         logger("WebSocket client disconnected");
+        this.audienceClients = this.audienceClients.filter((client) => client !== ws);
+        this.presenterClients.delete(ws);
+        if (this.audienceClients.length === 0) {
+          this.presenterState = undefined;
+          this.broadcastPresenterState();
+        }
       });
 
       ws.on("message", (message) => {
-        const data = parseSlideChangedMessage(message.toString());
+        const text = message.toString();
+        const role = parseHelloRole(text);
+        if (role === "presenter") {
+          this.audienceClients = this.audienceClients.filter((client) => client !== ws);
+          this.presenterClients.add(ws);
+          this.sendPresenterState(ws);
+          return;
+        }
+        if (role === "audience") {
+          return;
+        }
+
+        if (this.presenterClients.has(ws)) {
+          const action = parseNavigateMessage(text);
+          // Only the newest audience browser executes the command; the others follow through slide sync.
+          const target = this.audienceClients[this.audienceClients.length - 1];
+          if (action && target?.readyState === WebSocket.OPEN) {
+            target.send(
+              JSON.stringify({
+                cmd: "navigate",
+                action,
+              }),
+            );
+          } else if (!action) {
+            logger("Ignored invalid presenter message");
+          }
+          return;
+        }
+
+        const presenterState = parsePresenterStateMessage(text);
+        if (presenterState) {
+          this.presenterState = presenterState;
+          this.broadcastPresenterState();
+          return;
+        }
+
+        const data = parseSlideChangedMessage(text);
         if (!data) {
           logger("Ignored invalid WebSocket message");
           return;
         }
 
         this.currentSlide = data;
-        this.websocketServer.clients.forEach((client) => {
+        this.audienceClients.forEach((client) => {
           if (client !== ws && client.readyState === WebSocket.OPEN) {
             client.send(
               JSON.stringify({
@@ -209,7 +367,6 @@ export class RevealServer {
         });
       });
     });
-
     // Routes
     this.app.get(this.websocketPath, (req, res) => {
       res.sendStatus(200); // WebSocket handled separately
@@ -221,6 +378,12 @@ export class RevealServer {
 
     this.app.get("/export", async (req, res) => {
       res.render("reveal", await this.getExportRenderConfig(false));
+    });
+
+    this.app.get("/presenter", (req, res) => {
+      res.render("presenter", {
+        websocketPath: this.websocketPath,
+      });
     });
 
     this.app.get("/", async (req, res) => {
@@ -258,6 +421,21 @@ export class RevealServer {
         resolve();
       });
     });
+  }
+
+  private sendPresenterState(ws: WebSocket) {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          cmd: "presenterState",
+          state: this.presenterState ?? null,
+        }),
+      );
+    }
+  }
+
+  private broadcastPresenterState() {
+    this.presenterClients.forEach((client) => this.sendPresenterState(client));
   }
 
   public get ready() {
