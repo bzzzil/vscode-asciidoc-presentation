@@ -778,7 +778,7 @@ suite("RevealServer Tests", () => {
         hasAttribute: () => false,
         getAttribute: () => null,
         querySelector: () => ({
-          innerHTML: "<p>Fragment note</p>",
+          innerHTML: "<ul><li>One</li><li>Two</li></ul>",
         }),
       };
     };
@@ -796,6 +796,7 @@ suite("RevealServer Tests", () => {
     const timeouts: Array<() => void> = [];
     const events: Record<string, () => void> = {};
     let hasVerticalNext = true;
+    let fragmentNext = false;
     const sockets: Array<{
       onopen?: () => void;
       readyState: number;
@@ -868,7 +869,7 @@ suite("RevealServer Tests", () => {
         paused: false,
       }),
       availableFragments: () => ({
-        next: false,
+        next: fragmentNext,
       }),
       availableRoutes: () => ({
         left: true,
@@ -878,10 +879,10 @@ suite("RevealServer Tests", () => {
       }),
     };
     class FakeDOMParser {
-      parseFromString() {
+      parseFromString(html: string) {
         return {
           body: {
-            textContent: "Fragment note",
+            textContent: html.replace(/<[^>]*>/g, ""),
           },
         };
       }
@@ -899,7 +900,7 @@ suite("RevealServer Tests", () => {
     assert.strictEqual(messages.length, 1);
     const state = JSON.parse(messages[0]).state;
     assert.strictEqual(state.title, "Current vertical slide");
-    assert.strictEqual(state.notes, "Fragment note");
+    assert.strictEqual(state.notes, "\u2022 One\n\u2022 Two");
     assert.deepStrictEqual(state.revealState, {
       indexh: 1,
       indexv: 1,
@@ -929,6 +930,13 @@ suite("RevealServer Tests", () => {
       slide_h: 2,
       slide_v: 0,
     });
+
+    fragmentNext = true;
+    events.slidechanged();
+    timeouts[timeouts.length - 1]();
+    const fragmentState = JSON.parse(messages[messages.length - 1]).state;
+    assert.strictEqual(fragmentState.routes.down, true);
+    assert.strictEqual(fragmentState.routes.next, true);
   });
 
   test("keeps slide previews loaded and disables unavailable navigation buttons", async () => {
