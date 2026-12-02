@@ -12,6 +12,7 @@ export class Container {
   private webviewPanel?: vscode.WebviewPanel;
   private logger: (line: string) => void;
   private disposables: vscode.Disposable[] = [];
+  private disposed = false;
   constructor(
     context: vscode.ExtensionContext,
     editor: vscode.TextEditor,
@@ -26,14 +27,29 @@ export class Container {
     this.server = new RevealServer(context.extensionPath, this.revealSlides, logger, remoteControlListen);
     this.disposables.push(vscode.workspace.onDidSaveTextDocument((e) => this.onDidSaveTextDocument(e)));
     this.disposables.push(vscode.workspace.onDidCloseTextDocument((e) => this.onDidCloseTextDocument(e)));
+    this.disposables.push(
+      vscode.window.tabGroups.onDidChangeTabs((event) => {
+        const documentUri = this.revealSlides.editor.document.uri.toString();
+        const isDocumentTab = (tab: vscode.Tab) =>
+          (tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === documentUri) ||
+          (tab.input instanceof vscode.TabInputTextDiff &&
+            (tab.input.original.toString() === documentUri || tab.input.modified.toString() === documentUri));
+        if (
+          event.closed.some(isDocumentTab) &&
+          !vscode.window.tabGroups.all.some((group) => group.tabs.some(isDocumentTab))
+        ) {
+          this.dispose();
+        }
+      }),
+    );
     void this.server.ready.catch((error: unknown) => {
+      if (this.disposed) {
+        return;
+      }
       const message = error instanceof Error ? error.message : String(error);
       this.logger(`Failed to start presentation server: ${message}`);
       void vscode.window.showErrorMessage(`Failed to start presentation server: ${message}`);
-      this.disposables.forEach((disposable) => disposable.dispose());
-      this.server.shutdown();
-      this.webviewPanel?.dispose();
-      this.onDispose();
+      this.dispose();
     });
   }
 
@@ -52,8 +68,17 @@ export class Container {
       return;
     }
 
+    this.dispose();
+  }
+
+  private dispose() {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
     this.disposables.forEach((d) => d.dispose());
     this.server.shutdown();
+    this.webviewPanel?.dispose();
     this.onDispose();
     this.logger("container disposed");
   }
@@ -131,7 +156,8 @@ export class Container {
   }
 
   private async refreshWebview() {
-    if (this.webviewPanel) {
+    const panel = this.webviewPanel;
+    if (panel) {
       let browserUrl: string;
       try {
         browserUrl = await this.getBrowserUrl();
@@ -139,8 +165,11 @@ export class Container {
         // Startup errors are reported by the server readiness handler.
         return;
       }
-      this.webviewPanel.webview.html = "";
-      this.webviewPanel.webview.html = `
+      if (this.disposed || this.webviewPanel !== panel) {
+        return;
+      }
+      panel.webview.html = "";
+      panel.webview.html = `
                 <style>html, body, iframe { height: 100% }</style>
                 <iframe src="${browserUrl}" frameBorder="0" style="width: 100%; height: 100%" />`;
     }

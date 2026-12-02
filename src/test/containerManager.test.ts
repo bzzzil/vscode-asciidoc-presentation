@@ -1,6 +1,10 @@
 import * as assert from "assert";
+import * as fs from "fs";
 import * as net from "net";
+import * as os from "os";
+import * as path from "path";
 import * as vscode from "vscode";
+import { Container } from "../Container";
 
 suite("ContainerManager Tests", function () {
   this.timeout(20000);
@@ -104,6 +108,125 @@ suite("ContainerManager Tests", function () {
       assert.match(await container.getBrowserUrl(), /^http:\/\/127\.0\.0\.1:\d+\/#\//);
     } finally {
       container?.onDidCloseTextDocument(doc);
+      await config.update("listen", previous, vscode.ConfigurationTarget.Global);
+    }
+  });
+
+  test("closes the server and preview, then creates a new container when a file is reopened", async () => {
+    const previousDirectory = process.cwd();
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "asciidoc-dispose-"));
+    const file = path.join(directory, "slides.adoc");
+    fs.writeFileSync(file, "= Lifecycle\n\n== Slide\n");
+    const document = await vscode.workspace.openTextDocument(file);
+    let editor = await vscode.window.showTextDocument(document);
+    let container: Container | undefined = containerManager.getOrCreateContainer(editor);
+    assert.ok(container);
+    try {
+      const oldUrl = await container.getBrowserUrl();
+      await vscode.window.showTextDocument(document, vscode.ViewColumn.Two);
+      const panel = vscode.window.createWebviewPanel("dispose-test", "Dispose test", vscode.ViewColumn.Three, {});
+      const panelDisposed = new Promise<void>((resolve) => panel.onDidDispose(resolve));
+      container.setWebviewPanel(panel);
+      const serverClosed = new Promise<void>((resolve) => container?.["server"]["server"].once("close", resolve));
+      await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
+      const tabs = vscode.window.tabGroups.all.flatMap((group) =>
+        group.tabs.filter(
+          (tab) => tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === document.uri.toString(),
+        ),
+      );
+      assert.strictEqual(tabs.length, 2);
+      assert.strictEqual(await vscode.window.tabGroups.close(tabs[0]), true);
+      assert.strictEqual(containerManager.getOrCreateContainer(editor), container);
+      assert.strictEqual(container["server"]["server"].listening, true);
+      assert.strictEqual(await vscode.window.tabGroups.close(tabs[1]), true);
+      const withTimeout = (event: Promise<void>, name: string) =>
+        Promise.race([
+          event,
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${name} did not fire`)), 5000)),
+        ]);
+      await Promise.all([
+        withTimeout(panelDisposed, "panel disposal"),
+        withTimeout(serverClosed, "server close"),
+      ]);
+      await assert.rejects(fetch(oldUrl));
+      const reopened = await vscode.workspace.openTextDocument(file);
+      editor = await vscode.window.showTextDocument(reopened);
+      const replacement: Container = containerManager.getOrCreateContainer(editor);
+      assert.notStrictEqual(replacement, container);
+      container = replacement;
+      assert.strictEqual((await fetch(await replacement.getBrowserUrl())).status, 200);
+      replacement.onDidCloseTextDocument(reopened);
+      container = undefined;
+      await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    } finally {
+      container?.onDidCloseTextDocument(document);
+      process.chdir(previousDirectory);
+      fs.unlinkSync(file);
+      fs.rmdirSync(directory);
+    }
+  });
+
+  test("removes a container after a port conflict so it can be retried", async () => {
+    const config = vscode.workspace.getConfiguration("asciiDocPresentation.remoteControl");
+    const previous = config.inspect<string>("listen")?.globalValue;
+    const blocker = net.createServer();
+    await new Promise<void>((resolve, reject) => {
+      blocker.once("error", reject);
+      blocker.listen(0, "127.0.0.1", resolve);
+    });
+    const address = blocker.address();
+    assert.ok(address && typeof address !== "string");
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Retry\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    let blockerOpen = true;
+    let replacement: Container | undefined;
+    try {
+      await config.update("listen", `127.0.0.1:${address.port}`, vscode.ConfigurationTarget.Global);
+      const failed: Container = containerManager.getOrCreateContainer(editor);
+      await assert.rejects(failed.getBrowserUrl(), (error: NodeJS.ErrnoException) => error.code === "EADDRINUSE");
+      await new Promise<void>((resolve, reject) => blocker.close((error) => (error ? reject(error) : resolve())));
+      blockerOpen = false;
+      replacement = containerManager.getOrCreateContainer(editor);
+      assert.ok(replacement);
+      assert.notStrictEqual(replacement, failed);
+      assert.match(await replacement.getBrowserUrl(), new RegExp(`^http://127\\.0\\.0\\.1:${address.port}/#/`));
+    } finally {
+      replacement?.onDidCloseTextDocument(document);
+      if (blockerOpen) {
+        await new Promise<void>((resolve) => blocker.close(() => resolve()));
+      }
+      await config.update("listen", previous, vscode.ConfigurationTarget.Global);
+    }
+  });
+
+  test("does not report a startup failure after a container is disposed", async () => {
+    const config = vscode.workspace.getConfiguration("asciiDocPresentation.remoteControl");
+    const previous = config.inspect<string>("listen")?.globalValue;
+    const document = await vscode.workspace.openTextDocument({
+      language: "asciidoc",
+      content: "= Cancel\n",
+    });
+    const editor = await vscode.window.showTextDocument(document);
+    const messages: string[] = [];
+    let disposeCount = 0;
+    try {
+      await config.update("listen", "localhost:0", vscode.ConfigurationTarget.Global);
+      const container = new Container(
+        containerManager["context"],
+        editor,
+        (message) => messages.push(message),
+        () => disposeCount++,
+      );
+      const ready = assert.rejects(container.getBrowserUrl(), /remoteControl\.listen/);
+      container.onDidCloseTextDocument(document);
+      container.onDidCloseTextDocument(document);
+      await ready;
+      assert.strictEqual(disposeCount, 1);
+      assert.ok(!messages.some((message) => message.includes("Failed to start")));
+    } finally {
       await config.update("listen", previous, vscode.ConfigurationTarget.Global);
     }
   });
