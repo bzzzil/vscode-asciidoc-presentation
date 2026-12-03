@@ -152,16 +152,13 @@
                 return;
             }
             const rtl = Reveal.getConfig().rtl;
-            const actions = Object.assign(Object.create(null), {
-                next: rtl ? Reveal.left : Reveal.right,
-                prev: rtl ? Reveal.right : Reveal.left,
-                up: Reveal.up,
-                down: Reveal.down,
-                left: Reveal.left,
-                right: Reveal.right
-            });
-            if (typeof action === "string" && typeof actions[action] === "function") {
-                actions[action]();
+            switch (action) {
+                case "next": rtl ? Reveal.left() : Reveal.right(); break;
+                case "prev": rtl ? Reveal.right() : Reveal.left(); break;
+                case "up": Reveal.up(); break;
+                case "down": Reveal.down(); break;
+                case "left": Reveal.left(); break;
+                case "right": Reveal.right(); break;
             }
         };
         let pendingRemoteSlide;
