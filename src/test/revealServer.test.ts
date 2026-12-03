@@ -1,4 +1,4 @@
-import * as assert from "assert";
+﻿import * as assert from "assert";
 import * as ejs from "ejs";
 import * as fs from "fs";
 import * as http from "http";
@@ -16,6 +16,28 @@ import {
   parseSlideChangedMessage,
   RevealServer,
 } from "../RevealServer";
+
+function inlineScript(html: string): string | undefined {
+  const lower = html.toLowerCase();
+  const start = lower.indexOf("<script>");
+  const end = lower.indexOf("</script>", start);
+  return start < 0 || end < 0 ? undefined : html.slice(start + "<script>".length, end);
+}
+
+function textContent(html: string): string {
+  let text = "";
+  let inTag = false;
+  for (const character of html) {
+    if (character === "<") {
+      inTag = true;
+    } else if (character === ">" && inTag) {
+      inTag = false;
+    } else if (!inTag) {
+      text += character;
+    }
+  }
+  return text;
+}
 
 suite("RevealServer Tests", () => {
   let RevealSlides: typeof import("../RevealSlides").RevealSlides;
@@ -636,7 +658,7 @@ suite("RevealServer Tests", () => {
       isPreview: true,
       websocketPath: "/refresh",
     });
-    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+    const script = inlineScript(html);
     assert.ok(script);
 
     const events: Record<string, () => void> = {};
@@ -743,7 +765,7 @@ suite("RevealServer Tests", () => {
       isPreview: true,
       websocketPath: "/refresh",
     });
-    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+    const script = inlineScript(html);
     assert.ok(script);
 
     const makeSlide = (title: string, h: number, v: number) => ({
@@ -882,7 +904,7 @@ suite("RevealServer Tests", () => {
       parseFromString(html: string) {
         return {
           body: {
-            textContent: html.replace(/<[^>]*>/g, ""),
+            textContent: textContent(html),
           },
         };
       }
@@ -946,7 +968,7 @@ suite("RevealServer Tests", () => {
     const html = ejs.render(template, {
       websocketPath: "/refresh",
     });
-    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+    const script = inlineScript(html);
     assert.ok(script);
 
     const sentToFrames: string[][] = [
