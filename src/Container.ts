@@ -169,10 +169,12 @@ export class Container {
         return;
       }
       // VS Code ignores identical HTML assignments, but the iframe must reload after a save.
+      const previewUrl = new URL(browserUrl);
+      previewUrl.searchParams.set("presentationPreview", "1");
       panel.webview.html = "";
       panel.webview.html = `
                 <style>html, body, iframe { height: 100% }</style>
-                <iframe src="${browserUrl}" frameBorder="0" style="width: 100%; height: 100%" />`;
+                <iframe src="${previewUrl}" allow="screen-wake-lock" frameBorder="0" style="width: 100%; height: 100%" />`;
     }
   }
 }

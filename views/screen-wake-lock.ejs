@@ -1,0 +1,83 @@
+<% if (isPreview) { %>
+<script>
+  (function () {
+    var isAudience = window === window.parent ||
+      new URL(window.location.href).searchParams.get('presentationPreview') === '1';
+    if (!isAudience) { return; }
+
+    var warning = document.createElement('div');
+    warning.setAttribute('role', 'status');
+    warning.style.cssText = 'position:fixed;z-index:9999;top:8px;left:8px;right:8px;padding:8px;background:#563b00;color:#fff;font:14px sans-serif';
+    warning.hidden = true;
+    var message = document.createElement('span');
+    var retry = document.createElement('button');
+    retry.textContent = 'Retry';
+    retry.style.marginLeft = '8px';
+    warning.appendChild(message);
+    warning.appendChild(retry);
+    document.body.appendChild(warning);
+
+    var lock = null;
+    var pending = false;
+    var active = true;
+    var generation = 0;
+    var showWarning = function (text) {
+      message.textContent = text;
+      warning.hidden = false;
+    };
+    var acquire = async function () {
+      if (!active || document.visibilityState !== 'visible' || pending || lock) { return; }
+      if (!window.isSecureContext || !navigator.wakeLock) {
+        showWarning('Cannot keep this display awake. Use a supported browser in a secure context, or adjust the computer power settings.');
+        return;
+      }
+      pending = true;
+      var requestGeneration = generation;
+      try {
+        var acquired = await navigator.wakeLock.request('screen');
+        if (!active || document.visibilityState !== 'visible' || generation !== requestGeneration) {
+          await acquired.release();
+          return;
+        }
+        lock = acquired;
+        warning.hidden = true;
+        acquired.addEventListener('release', function () {
+          if (lock !== acquired) { return; }
+          lock = null;
+          retry.hidden = false;
+          showWarning('Display wake lock released. The display may sleep; retry or adjust the computer power settings.');
+        });
+      } catch (error) {
+        if (active && document.visibilityState === 'visible' && generation === requestGeneration) {
+          retry.hidden = false;
+          showWarning('Cannot keep this display awake. The browser or system denied the request; retry or adjust the computer power settings.');
+        }
+      } finally {
+        pending = false;
+        if (active && document.visibilityState === 'visible' && generation !== requestGeneration && !lock) {
+          acquire();
+        }
+      }
+    };
+    var release = function () {
+      generation++;
+      if (lock) {
+        var previous = lock;
+        lock = null;
+        previous.release().catch(function () {
+          retry.hidden = false;
+          showWarning('Could not release the display wake lock.');
+        });
+      }
+    };
+    retry.addEventListener('click', acquire);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') { acquire(); }
+      else { release(); }
+    });
+    window.addEventListener('pagehide', function () { active = false; release(); });
+    window.addEventListener('pageshow', function () { active = true; acquire(); });
+    acquire();
+  })();
+</script>
+<% } %>
