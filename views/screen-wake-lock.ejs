@@ -1,9 +1,7 @@
 <% if (isPreview) { %>
 <script>
   (function () {
-    var isAudience = window === window.parent ||
-      new URL(window.location.href).searchParams.get('presentationPreview') === '1';
-    if (!isAudience) { return; }
+    if (window !== window.parent) { return; }
 
     var warning = document.createElement('div');
     warning.setAttribute('role', 'status');
