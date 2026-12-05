@@ -40,7 +40,7 @@ AsciiDoc Presentations requires base extension [AsciiDoc](https://marketplace.vi
 
 ### Remote slide control
 
-Remote access is off by default; the preview uses a dynamic port on `127.0.0.1`. To allow another device to view and control a presentation, set `asciiDocPresentation.remoteControl.listen` to the host interface and fixed port, for example `192.168.1.10:3000`. Use `[::1]:3000` for IPv6 or `0.0.0.0:3000` / `[::]:3000` to listen on all interfaces. Open `http://192.168.1.10:3000/` on the other device; slide navigation is synchronized between connected browsers. Hostnames may be used if they resolve to a local interface. The server reports startup and errors in the `asciiDocPresentation` output channel.
+Remote access is off by default; the local browser preview uses a dynamic port on `127.0.0.1`. To allow another device to view and control a presentation, set `asciiDocPresentation.remoteControl.listen` to the host interface and fixed port, for example `192.168.1.10:3000`. This starts a separate remote listener; the local browser still uses loopback. Use `[::1]:3000` for IPv6 or `0.0.0.0:3000` / `[::]:3000` to listen on all interfaces. Open `http://192.168.1.10:3000/` on the other device; slide navigation is synchronized between connected browsers. Hostnames may be used if they resolve to a local interface. The server reports startup and errors in the `asciiDocPresentation` output channel.
 
 #### Phone presenter view
 
@@ -48,7 +48,7 @@ Open `http://192.168.1.10:3000/presenter` on a phone while the presentation is o
 
 The configured listener serves the presentation and files in its document directory **without authentication or encryption**. Anyone who can reach it can view and control the presentation; use it only on a trusted network and clear the setting when finished. WebSocket connections require the page origin to match the request host, but this is not authentication. Settings apply when a presentation server is created; close and reopen the document to apply changes. A fixed port can be used by only one presentation server at a time; a conflicting or invalid address prevents that server from starting.
 
-The visible audience view tries to keep its display awake. This requires a secure context, such as `localhost` when the listener accepts loopback; HTTP LAN addresses and some VS Code webviews cannot use it. If a warning appears, adjust the presentation computer's power settings. Wake locks release when hidden and cannot prevent all OS sleep.
+The visible audience view tries to keep its display awake. Use the local browser preview: HTTP LAN addresses cannot use wake locks. If a warning appears, adjust the presentation computer's power settings. Wake locks release when hidden and cannot prevent all OS sleep.
 
 ### Export to reveal.js html file
 

@@ -56,7 +56,7 @@
         "asciiDocPresentation.remoteControl.listen": {
           "type": "string",
           "default": "",
-          "description": "Optional host:port to listen on for remote presentation control, e.g. 192.168.1.10:3000 or [::]:3000. This exposes the presentation and files in its directory without authentication; use only on a trusted network. Empty keeps the preview local."
+          "description": "Optional host:port for remote presentation control, e.g. 192.168.1.10:3000 or [::]:3000. This exposes the presentation and files in its directory without authentication; use only on a trusted network. The local browser preview always uses a separate loopback listener."
         }
       }
     }

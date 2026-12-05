@@ -98,7 +98,10 @@ suite("ContainerManager Tests", function () {
       await config.update("listen", `127.0.0.1:${address.port}`, vscode.ConfigurationTarget.Global);
       container = containerManager.getOrCreateContainer(editor);
       assert.ok(container);
-      assert.match(await container.getBrowserUrl(), new RegExp(`^http://127\\.0\\.0\\.1:${address.port}/#/`));
+      const localUrl = await container.getBrowserUrl();
+      assert.match(localUrl, /^http:\/\/127\.0\.0\.1:\d+\/#\//);
+      assert.notStrictEqual(new URL(localUrl).port, String(address.port));
+      assert.strictEqual((await fetch(`http://127.0.0.1:${address.port}`)).status, 200);
       container.onDidCloseTextDocument(doc);
 
       await config.update("listen", "", vscode.ConfigurationTarget.Global);
@@ -191,7 +194,10 @@ suite("ContainerManager Tests", function () {
       replacement = containerManager.getOrCreateContainer(editor);
       assert.ok(replacement);
       assert.notStrictEqual(replacement, failed);
-      assert.match(await replacement.getBrowserUrl(), new RegExp(`^http://127\\.0\\.0\\.1:${address.port}/#/`));
+      const localUrl = await replacement.getBrowserUrl();
+      assert.match(localUrl, /^http:\/\/127\.0\.0\.1:\d+\/#\//);
+      assert.notStrictEqual(new URL(localUrl).port, String(address.port));
+      assert.strictEqual((await fetch(`http://127.0.0.1:${address.port}`)).status, 200);
     } finally {
       replacement?.onDidCloseTextDocument(document);
       if (blockerOpen) {

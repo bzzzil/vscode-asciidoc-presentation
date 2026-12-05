@@ -51,7 +51,7 @@ suite("RevealServer Tests", () => {
     RevealSlides = require("../RevealSlides").RevealSlides;
   });
 
-  test("binds the default preview only to loopback and an explicitly configured fixed port", async () => {
+  test("binds a loopback preview and a separate configured remote listener", async () => {
     const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
     assert.ok(extension);
     const document = await vscode.workspace.openTextDocument({
@@ -83,18 +83,33 @@ suite("RevealServer Tests", () => {
     const server = new RevealServer(extension.extensionPath, slides, () => undefined, `0.0.0.0:${address.port}`);
     try {
       await server.ready;
-      const bound = server["server"].address();
+      const bound = server["remoteServer"]?.address();
       assert.ok(bound && typeof bound !== "string");
       assert.strictEqual(bound.address, "0.0.0.0");
       assert.strictEqual(bound.port, address.port);
-      assert.strictEqual(server.serverUrl, `http://127.0.0.1:${address.port}`);
-      assert.strictEqual((await fetch(server.serverUrl)).status, 200);
+      const localUrl = server.serverUrl;
+      assert.ok(localUrl);
+      assert.match(localUrl, /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
+      assert.notStrictEqual(localUrl, `http://127.0.0.1:${address.port}`);
+      assert.strictEqual((await fetch(localUrl)).status, 200);
+      assert.strictEqual((await fetch(`http://127.0.0.1:${address.port}`)).status, 200);
       const conflict = new RevealServer(extension.extensionPath, slides, () => undefined, `0.0.0.0:${address.port}`);
       try {
         await assert.rejects(conflict.ready, (error: NodeJS.ErrnoException) => error.code === "EADDRINUSE");
       } finally {
         conflict.shutdown();
       }
+      const localClosed = new Promise<void>((resolve) => server["server"].once("close", resolve));
+      const remote = server["remoteServer"];
+      assert.ok(remote);
+      const remoteClosed = new Promise<void>((resolve) => remote.once("close", resolve));
+      server.shutdown();
+      await Promise.all([
+        localClosed,
+        remoteClosed,
+      ]);
+      await assert.rejects(fetch(localUrl));
+      await assert.rejects(fetch(`http://127.0.0.1:${address.port}`));
     } finally {
       server.shutdown();
     }
@@ -170,6 +185,29 @@ suite("RevealServer Tests", () => {
     server.shutdown();
     await ready;
     assert.strictEqual(server.serverUrl, null);
+
+    const reservation = net.createServer();
+    await new Promise<void>((resolve, reject) => {
+      reservation.once("error", reject);
+      reservation.listen(0, "127.0.0.1", resolve);
+    });
+    const address = reservation.address();
+    assert.ok(address && typeof address !== "string");
+    await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
+    const configured = new RevealServer(
+      extension.extensionPath,
+      new RevealSlides(editor),
+      () => undefined,
+      `127.0.0.1:${address.port}`,
+    );
+    const configuredReady = assert.rejects(configured.ready, /shut down before starting/);
+    configured.shutdown();
+    await configuredReady;
+    await new Promise<void>((resolve, reject) => {
+      reservation.once("error", reject);
+      reservation.listen(address.port, "127.0.0.1", resolve);
+    });
+    await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
   });
 
   test("closes active HTTP and unresponsive WebSocket connections on shutdown", async function () {
@@ -263,8 +301,8 @@ suite("RevealServer Tests", () => {
     );
     try {
       await server.ready;
-      assert.strictEqual(server.serverUrl, `http://[::1]:${address.port}`);
-      assert.strictEqual((await fetch(server.serverUrl)).status, 200);
+      assert.match(server.serverUrl ?? "", /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
+      assert.strictEqual((await fetch(`http://[::1]:${address.port}`)).status, 200);
     } finally {
       server.shutdown();
     }
@@ -829,8 +867,8 @@ suite("RevealServer Tests", () => {
       URL,
     });
     await flush();
-    assert.strictEqual(requests, 8);
-    assert.strictEqual(otherBody.children[0].hidden, true);
+    assert.strictEqual(requests, 7);
+    assert.strictEqual(otherBody.children.length, 0);
     const insecureBody = element();
     window.parent = window;
     window.isSecureContext = false;
@@ -844,7 +882,7 @@ suite("RevealServer Tests", () => {
       URL,
     });
     assert.match(insecureBody.children[0].children[0].textContent, /secure context/i);
-    assert.strictEqual(requests, 8);
+    assert.strictEqual(requests, 7);
   });
 
   test("defers remote slide synchronization until Reveal is ready", async () => {
@@ -1421,14 +1459,28 @@ suite("RevealServer Tests", () => {
       content: "= Presentation\n\n== Slide\n\nContent\n",
     });
     const editor = await vscode.window.showTextDocument(document);
-    const server = new RevealServer(extension.extensionPath, new RevealSlides(editor), () => undefined);
+    const reservation = net.createServer();
+    await new Promise<void>((resolve, reject) => {
+      reservation.once("error", reject);
+      reservation.listen(0, "127.0.0.1", resolve);
+    });
+    const address = reservation.address();
+    assert.ok(address && typeof address !== "string");
+    await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
+    const remoteUrl = `http://127.0.0.1:${address.port}`;
+    const server = new RevealServer(
+      extension.extensionPath,
+      new RevealSlides(editor),
+      () => undefined,
+      `127.0.0.1:${address.port}`,
+    );
     const clients: ClientWebSocket[] = [];
 
     try {
       await server.ready;
       const serverUrl = server.serverUrl;
       assert.ok(serverUrl);
-      const page = await (await fetch(`${serverUrl}/presenter`)).text();
+      const page = await (await fetch(`${remoteUrl}/presenter`)).text();
       assert.match(page, /name="viewport"/);
       assert.match(page, /Current slide preview/);
       assert.match(page, /Next slide preview/);
@@ -1437,9 +1489,9 @@ suite("RevealServer Tests", () => {
       assert.match(page, /data-action="down"/);
       assert.match(page, /data-action="prev"[^>]*disabled/);
 
-      const open = async () => {
-        const client = new ClientWebSocket(`${serverUrl}/refresh`, {
-          origin: serverUrl,
+      const open = async (url: string) => {
+        const client = new ClientWebSocket(`${url}/refresh`, {
+          origin: url,
         });
         clients.push(client);
         const messages: any[] = [];
@@ -1457,7 +1509,7 @@ suite("RevealServer Tests", () => {
         assert.ok(messages.length >= count, `expected ${count} messages, got ${JSON.stringify(messages)}`);
       };
 
-      const audienceMessages = await open();
+      const audienceMessages = await open(serverUrl);
       const audience = clients[0];
       const state = {
         index: 1,
@@ -1489,7 +1541,7 @@ suite("RevealServer Tests", () => {
       );
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const presenterMessages = await open();
+      const presenterMessages = await open(remoteUrl);
       const presenter = clients[1];
       presenter.send(
         JSON.stringify({
