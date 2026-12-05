@@ -647,6 +647,206 @@ suite("RevealServer Tests", () => {
     assert.strictEqual(parseNavigateMessage('{"cmd":"navigate","action":"reload"}'), undefined);
   });
 
+  test("manages audience display wake locks and reports failures", async () => {
+    const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
+    assert.ok(extension);
+    const template = await fs.promises.readFile(
+      path.join(extension.extensionPath, "views", "screen-wake-lock.ejs"),
+      "utf8",
+    );
+    const script = inlineScript(
+      ejs.render(template, {
+        isPreview: true,
+      }),
+    );
+    assert.ok(script);
+
+    type Element = {
+      hidden: boolean;
+      textContent: string;
+      style: {
+        cssText: string;
+        marginLeft: string;
+      };
+      children: Element[];
+      click?: () => void;
+      setAttribute: () => void;
+      appendChild: (element: Element) => void;
+      addEventListener: (event: string, handler: () => void) => void;
+    };
+    const element = (): Element => ({
+      hidden: false,
+      textContent: "",
+      style: {
+        cssText: "",
+        marginLeft: "",
+      },
+      children: [],
+      setAttribute: () => undefined,
+      appendChild(child) {
+        this.children.push(child);
+      },
+      addEventListener(_event, handler) {
+        this.click = handler;
+      },
+    });
+    const body = element();
+    const documentEvents: Record<string, () => void> = {};
+    const windowEvents: Record<string, () => void> = {};
+    const document = {
+      body,
+      createElement: element,
+      visibilityState: "visible",
+      addEventListener: (event: string, handler: () => void) => {
+        documentEvents[event] = handler;
+      },
+    };
+    const window: {
+      parent?: unknown;
+      location: {
+        href: string;
+      };
+      isSecureContext: boolean;
+      addEventListener: (event: string, handler: () => void) => void;
+    } = {
+      location: {
+        href: "http://localhost:3000/",
+      },
+      isSecureContext: true,
+      addEventListener: (event, handler) => {
+        windowEvents[event] = handler;
+      },
+    };
+    window.parent = window;
+    let requests = 0;
+    let releases = 0;
+    let reject = false;
+    let defer = false;
+    let resume: (() => void) | undefined;
+    let onRelease: () => void = () => undefined;
+    const navigator = {
+      wakeLock: {
+        request: async () => {
+          requests++;
+          if (reject) {
+            throw new Error("denied");
+          }
+          if (defer) {
+            await new Promise<void>((resolve) => {
+              resume = resolve;
+            });
+          }
+          return {
+            release: async () => {
+              releases++;
+            },
+            addEventListener: (_event: string, handler: () => void) => {
+              onRelease = handler;
+            },
+          };
+        },
+      },
+    };
+    const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+    vm.runInNewContext(script, {
+      window,
+      document,
+      navigator,
+      URL,
+    });
+    await flush();
+    assert.strictEqual(requests, 1);
+    assert.strictEqual(body.children[0].hidden, true);
+
+    onRelease();
+    assert.match(body.children[0].children[0].textContent, /released/i);
+    assert.strictEqual(body.children[0].hidden, false);
+    reject = true;
+    body.children[0].children[1].click?.();
+    await flush();
+    assert.match(body.children[0].children[0].textContent, /denied/i);
+
+    reject = false;
+    document.visibilityState = "hidden";
+    documentEvents.visibilitychange();
+    document.visibilityState = "visible";
+    documentEvents.visibilitychange();
+    await flush();
+    assert.strictEqual(requests, 3);
+    assert.strictEqual(body.children[0].hidden, true);
+    windowEvents.pagehide();
+    await flush();
+    assert.strictEqual(releases, 1);
+    windowEvents.pageshow();
+    await flush();
+    assert.strictEqual(requests, 4);
+    document.visibilityState = "hidden";
+    documentEvents.visibilitychange();
+    await flush();
+    assert.strictEqual(releases, 2);
+    document.visibilityState = "visible";
+    documentEvents.visibilitychange();
+    await flush();
+    assert.strictEqual(requests, 5);
+    document.visibilityState = "hidden";
+    documentEvents.visibilitychange();
+    defer = true;
+    document.visibilityState = "visible";
+    documentEvents.visibilitychange();
+    await flush();
+    assert.strictEqual(requests, 6);
+    document.visibilityState = "hidden";
+    documentEvents.visibilitychange();
+    document.visibilityState = "visible";
+    documentEvents.visibilitychange();
+    defer = false;
+    assert.ok(resume);
+    resume();
+    await flush();
+    assert.strictEqual(requests, 7);
+    assert.strictEqual(releases, 4);
+
+    const otherBody = element();
+    window.parent = {};
+    vm.runInNewContext(script, {
+      window,
+      document: {
+        ...document,
+        body: otherBody,
+      },
+      navigator,
+      URL,
+    });
+    assert.strictEqual(otherBody.children.length, 0);
+    window.location.href = "http://localhost:3000/?presentationPreview=1";
+    vm.runInNewContext(script, {
+      window,
+      document: {
+        ...document,
+        body: otherBody,
+      },
+      navigator,
+      URL,
+    });
+    await flush();
+    assert.strictEqual(requests, 8);
+    assert.strictEqual(otherBody.children[0].hidden, true);
+    const insecureBody = element();
+    window.parent = window;
+    window.isSecureContext = false;
+    vm.runInNewContext(script, {
+      window,
+      document: {
+        ...document,
+        body: insecureBody,
+      },
+      navigator,
+      URL,
+    });
+    assert.match(insecureBody.children[0].children[0].textContent, /secure context/i);
+    assert.strictEqual(requests, 8);
+  });
+
   test("defers remote slide synchronization until Reveal is ready", async () => {
     const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
     assert.ok(extension);
