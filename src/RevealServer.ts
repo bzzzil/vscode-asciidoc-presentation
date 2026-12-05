@@ -327,6 +327,7 @@ export class RevealServer {
   private readonly ejs: typeof ejs;
   private readonly extensionPath: string;
   private readonly server: http.Server;
+  private remoteServer?: http.Server;
   private readonly websocketServer: WebSocketServer;
   private readonly websocketPath: string = "/refresh";
   private readonly _ready: Promise<void>;
@@ -368,28 +369,31 @@ export class RevealServer {
       noServer: true,
       maxPayload: 64 * 1024,
     });
-    this.server.on("upgrade", (request, socket, head) => {
-      let requestUrl: URL;
-      try {
-        requestUrl = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
-      } catch {
-        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-        return;
-      }
+    const handleUpgrades = (server: http.Server) => {
+      server.on("upgrade", (request, socket, head) => {
+        let requestUrl: URL;
+        try {
+          requestUrl = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+        } catch {
+          socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+          return;
+        }
 
-      if (
-        requestUrl.pathname !== this.websocketPath ||
-        requestUrl.search !== "" ||
-        !isAllowedWebSocketOrigin(request.headers.origin, request.headers.host)
-      ) {
-        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-        return;
-      }
+        if (
+          requestUrl.pathname !== this.websocketPath ||
+          requestUrl.search !== "" ||
+          !isAllowedWebSocketOrigin(request.headers.origin, request.headers.host)
+        ) {
+          socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+          return;
+        }
 
-      this.websocketServer.handleUpgrade(request, socket, head, (ws) => {
-        this.websocketServer.emit("connection", ws, request);
+        this.websocketServer.handleUpgrade(request, socket, head, (ws) => {
+          this.websocketServer.emit("connection", ws, request);
+        });
       });
-    });
+    };
+    handleUpgrades(this.server);
 
     this.websocketServer.on("connection", (ws) => {
       logger("WebSocket client connected");
@@ -507,20 +511,43 @@ export class RevealServer {
       const onStartupError = (error: Error) => {
         this.rejectStartup = undefined;
         reject(error);
+        this.shutdown();
       };
-      this.server.once("error", onStartupError);
-      this.server.listen(listenAddress?.port ?? 0, listenAddress?.host ?? "127.0.0.1", () => {
-        this.server.off("error", onStartupError);
-        this.rejectStartup = undefined;
-        logger(`asciidoc presentation server started at ${this.serverUrl}`);
-        if (listenAddress) {
+      const startLocal = () => {
+        if (this.stopped) {
+          return;
+        }
+        this.server.once("error", onStartupError);
+        this.server.listen(0, "127.0.0.1", () => {
+          if (this.stopped) {
+            this.server.close();
+            return;
+          }
+          this.server.off("error", onStartupError);
+          this.rejectStartup = undefined;
+          logger(`asciidoc presentation server started at ${this.serverUrl}`);
+          resolve();
+        });
+      };
+      if (listenAddress) {
+        this.remoteServer = http.createServer(this.app);
+        handleUpgrades(this.remoteServer);
+        this.remoteServer.once("error", onStartupError);
+        this.remoteServer.listen(listenAddress.port, listenAddress.host, () => {
+          if (this.stopped) {
+            this.remoteServer?.close();
+            return;
+          }
+          this.remoteServer?.off("error", onStartupError);
           logger(`Remote listener configured at ${remoteControlListen}. Access is not authenticated.`);
           if (listenAddress.host === "0.0.0.0" || listenAddress.host === "::") {
             logger(`Use a reachable address of this host with port ${listenAddress.port} for remote access.`);
           }
-        }
-        resolve();
-      });
+          startLocal();
+        });
+      } else {
+        startLocal();
+      }
     });
   }
 
@@ -623,5 +650,7 @@ export class RevealServer {
     this.websocketServer.close();
     this.server.close();
     this.server.closeAllConnections();
+    this.remoteServer?.close();
+    this.remoteServer?.closeAllConnections();
   }
 }
