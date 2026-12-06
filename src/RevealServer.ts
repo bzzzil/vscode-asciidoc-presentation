@@ -493,7 +493,6 @@ export class RevealServer {
     const renderSlides = async (_req: Request, res: Response) => {
       res.render("reveal", await this.getRenderConfig());
     };
-    this.app.get("/presenter", renderPresenter);
     this.app.get("/slides", renderSlides);
 
     this.app.get("/", async (req, res) => {
