@@ -1501,8 +1501,8 @@ suite("RevealServer Tests", () => {
       assert.match(localPage, /class="reveal"/);
       assert.doesNotMatch(localPage, /Current slide preview/);
       const page = await (await fetch(remoteUrl)).text();
-      const presenterAlias = await (await fetch(`${remoteUrl}/presenter`)).text();
-      assert.strictEqual(page, presenterAlias);
+      assert.strictEqual((await fetch(`${remoteUrl}/presenter`)).status, 404);
+      assert.strictEqual((await fetch(`${serverUrl}/presenter`)).status, 404);
       const remoteSlides = await (await fetch(`${remoteUrl}/slides`)).text();
       const localSlides = await (await fetch(`${serverUrl}/slides`)).text();
       assert.match(remoteSlides, /class="reveal"/);
