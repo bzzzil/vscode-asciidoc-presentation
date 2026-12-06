@@ -84,7 +84,7 @@
         }
       };
       var previewUrl = function (revealState) {
-        var url = new URL('/', location.origin);
+        var url = new URL('/slides', location.origin);
         ['receiver', 'progress=false', 'history=false', 'transition=none', 'autoSlide=0',
           'backgroundTransition=none', 'scrollActivationWidth=false', 'controls=false', 'keyboard=false',
           'postMessageEvents=true'].forEach(function (setting) {
