@@ -12,6 +12,7 @@ import { Container } from "../Container";
 import {
   isAllowedWebSocketOrigin,
   parseNavigateMessage,
+  parsePresenterHighlightMessage,
   parsePresenterStateMessage,
   parseSlideChangedMessage,
   RevealServer,
@@ -350,6 +351,56 @@ suite("RevealServer Tests", () => {
       parseSlideChangedMessage('{"cmd":"slideChanged","slide_h":1,"slide_v":1,"fragment":-2}'),
       undefined,
     );
+  });
+
+  test("parses bounded highlight coordinates and rejects invalid positions", () => {
+    const highlight = {
+      cmd: "highlight",
+      slide_h: 2,
+      slide_v: 1,
+      fragment: -1,
+      x: 0,
+      y: 1,
+    };
+    assert.deepStrictEqual(parsePresenterHighlightMessage(JSON.stringify(highlight)), highlight);
+    for (const invalid of [
+      "{",
+      JSON.stringify({
+        ...highlight,
+        cmd: "navigate",
+      }),
+      JSON.stringify({
+        ...highlight,
+        slide_h: -1,
+      }),
+      JSON.stringify({
+        ...highlight,
+        slide_v: 1.5,
+      }),
+      JSON.stringify({
+        ...highlight,
+        fragment: -2,
+      }),
+      JSON.stringify({
+        ...highlight,
+        x: -0.01,
+      }),
+      JSON.stringify({
+        ...highlight,
+        x: 1.01,
+      }),
+      JSON.stringify({
+        ...highlight,
+        y: Number.POSITIVE_INFINITY,
+      }),
+      JSON.stringify({
+        ...highlight,
+        x: undefined,
+      }),
+      `${JSON.stringify(highlight)}${" ".repeat(257)}`,
+    ]) {
+      assert.strictEqual(parsePresenterHighlightMessage(invalid), undefined);
+    }
   });
 
   test("serves and exports font icons with locally bundled assets", async () => {
@@ -968,6 +1019,14 @@ suite("RevealServer Tests", () => {
       location: fakeWindow.location,
       WebSocket: FakeWebSocket,
       Reveal: reveal,
+      document: {
+        head: {
+          appendChild: () => undefined,
+        },
+        createElement: () => ({
+          textContent: "",
+        }),
+      },
       URL,
     });
     assert.strictEqual(sockets.length, 1);
@@ -1074,6 +1133,7 @@ suite("RevealServer Tests", () => {
     let fragmentNext = false;
     const sockets: Array<{
       onopen?: () => void;
+      onclose?: () => void;
       readyState: number;
     }> = [];
     const fakeWindow: {
@@ -1099,6 +1159,7 @@ suite("RevealServer Tests", () => {
     class FakeWebSocket {
       static OPEN = 1;
       onopen?: () => void;
+      onclose?: () => void;
       readyState = 1;
       constructor(_url: string) {
         sockets.push(this);
@@ -1168,12 +1229,27 @@ suite("RevealServer Tests", () => {
       location: fakeWindow.location,
       WebSocket: FakeWebSocket,
       Reveal: reveal,
+      document: {
+        head: {
+          appendChild: () => undefined,
+        },
+        createElement: () => ({
+          textContent: "",
+        }),
+      },
       URL,
       DOMParser: FakeDOMParser,
     });
     sockets[0].onopen?.();
-    assert.strictEqual(messages.length, 1);
-    const state = JSON.parse(messages[0]).state;
+    timeouts[timeouts.length - 1]();
+    assert.strictEqual(messages.length, 2);
+    assert.deepStrictEqual(JSON.parse(messages[0]), {
+      cmd: "slideChanged",
+      slide_h: 1,
+      slide_v: 1,
+      fragment: -1,
+    });
+    const state = JSON.parse(messages[1]).state;
     assert.strictEqual(state.title, "Current vertical slide");
     assert.strictEqual(state.notes, "\u2022 One\n\u2022 Two");
     assert.deepStrictEqual(state.revealState, {
@@ -1212,6 +1288,19 @@ suite("RevealServer Tests", () => {
     const fragmentState = JSON.parse(messages[messages.length - 1]).state;
     assert.strictEqual(fragmentState.routes.down, true);
     assert.strictEqual(fragmentState.routes.next, true);
+
+    sockets[0].onclose?.();
+    timeouts[timeouts.length - 1]();
+    assert.strictEqual(sockets.length, 2);
+    sockets[1].onopen?.();
+    timeouts[timeouts.length - 1]();
+    assert.deepStrictEqual(JSON.parse(messages[messages.length - 2]), {
+      cmd: "slideChanged",
+      slide_h: 1,
+      slide_v: 1,
+      fragment: -1,
+    });
+    assert.strictEqual(JSON.parse(messages[messages.length - 1]).cmd, "presenterState");
   });
 
   test("keeps slide previews loaded and disables unavailable navigation buttons", async () => {
@@ -1228,14 +1317,58 @@ suite("RevealServer Tests", () => {
       [],
       [],
     ];
+    const sentFromPresenter: string[] = [];
+    let activeIndices = {
+      h: 1,
+      v: 1,
+      f: -1,
+    };
+    const activeSlideRect = {
+      left: 0,
+      top: 0,
+      width: 1600,
+      height: 900,
+    };
     class FakeFrame {
       private source: string | null = null;
       contentWindow: {
         postMessage: (message: string, targetOrigin: string) => void;
+        document?: object;
+        innerWidth?: number;
+        innerHeight?: number;
+        Reveal?: {
+          isReady: () => boolean;
+          getIndices: () => typeof activeIndices;
+          getCurrentSlide: () => {
+            getBoundingClientRect: () => typeof activeSlideRect;
+          };
+        };
       };
       constructor(index: number) {
         this.contentWindow = {
           postMessage: (message) => sentToFrames[index].push(message),
+          ...(index === 0
+            ? {
+                document: {},
+                innerWidth: 1600,
+                innerHeight: 900,
+                Reveal: {
+                  isReady: () => true,
+                  getIndices: () => activeIndices,
+                  getCurrentSlide: () => ({
+                    getBoundingClientRect: () => activeSlideRect,
+                  }),
+                },
+              }
+            : {}),
+        };
+      }
+      getBoundingClientRect() {
+        return {
+          left: 10,
+          top: 20,
+          width: 160,
+          height: 90,
         };
       }
       get src() {
@@ -1255,20 +1388,26 @@ suite("RevealServer Tests", () => {
     }
     const currentFrame = new FakeFrame(0);
     const nextFrame = new FakeFrame(1);
+    const makePreviewContainer = (frame: FakeFrame) => {
+      const eventHandlers = new Map<string, (event: Record<string, unknown>) => void>();
+      return {
+        ...makeElement(),
+        querySelector: () => frame,
+        addEventListener: (event: string, handler: (event: Record<string, unknown>) => void) => {
+          eventHandlers.set(event, handler);
+        },
+        dispatchEvent: (event: string, data: Record<string, unknown>) => eventHandlers.get(event)?.(data),
+        hasEventListener: (event: string) => eventHandlers.has(event),
+      };
+    };
     const makeElement = () => ({
       textContent: "",
       className: "",
       hidden: false,
       disabled: false,
     });
-    const currentContainer = {
-      ...makeElement(),
-      querySelector: () => currentFrame,
-    };
-    const nextContainer = {
-      ...makeElement(),
-      querySelector: () => nextFrame,
-    };
+    const currentContainer = makePreviewContainer(currentFrame);
+    const nextContainer = makePreviewContainer(nextFrame);
     const elements: Record<string, object> = {
       clock: makeElement(),
       timer: makeElement(),
@@ -1328,7 +1467,9 @@ suite("RevealServer Tests", () => {
       constructor(_url: string) {
         sockets.push(this);
       }
-      send(_message: string) {}
+      send(message: string) {
+        sentFromPresenter.push(message);
+      }
       close() {}
     }
 
@@ -1466,9 +1607,68 @@ suite("RevealServer Tests", () => {
     assert.deepStrictEqual(JSON.parse(sentToFrames[1][3]), {
       method: "next",
     });
+
+    activeIndices = {
+      h: 1,
+      v: 2,
+      f: -1,
+    };
+    const dispatchTap = (downX: number, upX = downX, downY = 65, upY = downY) => {
+      currentContainer.dispatchEvent("pointerdown", {
+        isPrimary: true,
+        button: 0,
+        pointerId: 1,
+        clientX: downX,
+        clientY: downY,
+      });
+      currentContainer.dispatchEvent("pointerup", {
+        pointerId: 1,
+        clientX: upX,
+        clientY: upY,
+      });
+    };
+    const sentBeforeTap = sentFromPresenter.length;
+    dispatchTap(90);
+    assert.deepStrictEqual(JSON.parse(sentFromPresenter[sentBeforeTap]), {
+      cmd: "highlight",
+      slide_h: 1,
+      slide_v: 2,
+      fragment: -1,
+      x: 0.5,
+      y: 0.5,
+    });
+    dispatchTap(90, 104);
+    assert.strictEqual(sentFromPresenter.length, sentBeforeTap + 1, "swipes do not send highlights");
+    activeIndices = {
+      h: 1,
+      v: 2,
+      f: 0,
+    };
+    dispatchTap(90);
+    assert.strictEqual(sentFromPresenter.length, sentBeforeTap + 1, "stale fragment previews are ignored");
+    activeIndices = {
+      h: 1,
+      v: 2,
+      f: -1,
+    };
+    activeSlideRect.left = 400;
+    activeSlideRect.width = 800;
+    dispatchTap(30);
+    assert.strictEqual(sentFromPresenter.length, sentBeforeTap + 1, "letterbox taps are ignored");
+    dispatchTap(90);
+    assert.deepStrictEqual(JSON.parse(sentFromPresenter[sentBeforeTap + 1]), {
+      cmd: "highlight",
+      slide_h: 1,
+      slide_v: 2,
+      fragment: -1,
+      x: 0.5,
+      y: 0.5,
+    });
+    assert.strictEqual(nextContainer.hasEventListener("pointerdown"), false);
   });
 
-  test("serves a presenter page and relays state and navigation without mirroring slides", async () => {
+  test("serves a presenter page and relays state and navigation without mirroring slides", async function () {
+    this.timeout(10000);
     const extension = vscode.extensions.getExtension("bzzzil.vscode-asciidoc-presentation");
     assert.ok(extension);
     const document = await vscode.workspace.openTextDocument({
@@ -1515,6 +1715,11 @@ suite("RevealServer Tests", () => {
       assert.match(page, /data-action="up"/);
       assert.match(page, /data-action="down"/);
       assert.match(page, /data-action="prev"[^>]*disabled/);
+      assert.match(page, /pointer-events: none/);
+      assert.match(page, /touch-action: none/);
+      assert.match(remoteSlides, /asciidoc-pointer-pulse/);
+      const exported = await (await fetch(`${serverUrl}/export`)).text();
+      assert.doesNotMatch(exported, /asciidoc-pointer-pulse/);
 
       const open = async (url: string) => {
         const client = new ClientWebSocket(`${url}/refresh`, {
@@ -1624,9 +1829,116 @@ suite("RevealServer Tests", () => {
       });
       assert.strictEqual(presenterMessages.length, 1, "presenter must not receive audience slide sync");
 
+      const secondAudienceMessages = await open(serverUrl);
+      const secondAudience = clients[clients.length - 1];
+      await until(secondAudienceMessages, 1);
+      assert.deepStrictEqual(secondAudienceMessages[0], {
+        cmd: "syncSlide",
+        slide_h: 1,
+        slide_v: 0,
+      });
+      const highlight = {
+        cmd: "highlight",
+        slide_h: 1,
+        slide_v: 0,
+        fragment: -1,
+        x: 0.25,
+        y: 0.75,
+      };
+      audience.send(JSON.stringify(highlight));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.strictEqual(audienceMessages.length, 3, "audiences cannot send presenter highlights");
+      assert.strictEqual(secondAudienceMessages.length, 1);
+
+      secondAudience.send(
+        JSON.stringify({
+          cmd: "slideChanged",
+          slide_h: 1,
+          slide_v: 0,
+          fragment: 0,
+        }),
+      );
+      await until(audienceMessages, 4);
+      assert.deepStrictEqual(audienceMessages[3], {
+        cmd: "syncSlide",
+        slide_h: 1,
+        slide_v: 0,
+        fragment: 0,
+      });
+      presenter.send(JSON.stringify(highlight));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.strictEqual(audienceMessages.length, 4, "stale fragment positions are not highlighted");
+      assert.strictEqual(secondAudienceMessages.length, 1);
+
+      audience.send(
+        JSON.stringify({
+          cmd: "slideChanged",
+          slide_h: 1,
+          slide_v: 0,
+          fragment: -1,
+        }),
+      );
+      await until(secondAudienceMessages, 2);
+      presenter.send(JSON.stringify(highlight));
+      await until(audienceMessages, 5);
+      await until(secondAudienceMessages, 3);
+      assert.deepStrictEqual(audienceMessages[4], highlight);
+      assert.deepStrictEqual(secondAudienceMessages[2], highlight);
+      presenter.send(
+        JSON.stringify({
+          ...highlight,
+          fragment: 2,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.strictEqual(audienceMessages.length, 5, "stale presenter state is rejected");
+      audience.send(
+        JSON.stringify({
+          cmd: "presenterState",
+          state: {
+            ...state,
+            fragment: 0,
+          },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      presenter.send(JSON.stringify(highlight));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.strictEqual(audienceMessages.length, 5, "inconsistent presenter fragment state is rejected");
+      audience.send(
+        JSON.stringify({
+          cmd: "presenterState",
+          state,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const disconnectingPresenterMessages = await open(remoteUrl);
+      const disconnectingPresenter = clients[clients.length - 1];
+      disconnectingPresenter.send(
+        JSON.stringify({
+          cmd: "hello",
+          role: "presenter",
+        }),
+      );
+      await until(disconnectingPresenterMessages, 1);
+      disconnectingPresenter.send(JSON.stringify(highlight));
+      await until(audienceMessages, 6);
+      await until(secondAudienceMessages, 4);
+      disconnectingPresenter.close();
+      await until(audienceMessages, 7);
+      await until(secondAudienceMessages, 5);
+      assert.deepStrictEqual(audienceMessages[6], {
+        cmd: "clearHighlight",
+      });
+      assert.deepStrictEqual(secondAudienceMessages[4], {
+        cmd: "clearHighlight",
+      });
+
       audience.close();
-      await until(presenterMessages, 2);
-      assert.deepStrictEqual(presenterMessages[1], {
+      secondAudience.close();
+      await until(presenterMessages, 4);
+      assert.deepStrictEqual(presenterMessages[3], {
         cmd: "presenterState",
         state: null,
       });
