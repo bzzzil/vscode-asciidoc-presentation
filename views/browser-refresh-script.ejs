@@ -10,6 +10,56 @@
         let socket;
         let applyingRemoteSlide = false;
         let lastSentSlide;
+        let highlightMarker;
+        let highlightTimeout;
+        let awaitingInitialSync = true;
+        let initialSyncReceived = false;
+        let initialSyncTimeout;
+        const highlightStyle = document.createElement("style");
+        highlightStyle.textContent = "@keyframes asciidoc-pointer-pulse { 0% { opacity: .95; transform: translate(-50%, -50%) scale(.45); } 70% { opacity: .8; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); } } .asciidoc-pointer-marker { animation: asciidoc-pointer-pulse 1.4s ease-out forwards; } @media (prefers-reduced-motion: reduce) { .asciidoc-pointer-marker { animation: none; } }";
+        document.head.appendChild(highlightStyle);
+        const clearHighlight = function() {
+            window.clearTimeout(highlightTimeout);
+            highlightTimeout = undefined;
+            if (highlightMarker) {
+                highlightMarker.remove();
+                highlightMarker = undefined;
+            }
+        };
+        const highlightEffects = {
+            pulse: function(x, y) {
+                const marker = document.createElement("div");
+                marker.className = "asciidoc-pointer-marker";
+                Object.assign(marker.style, {
+                    position: "fixed",
+                    left: x + "px",
+                    top: y + "px",
+                    width: "72px",
+                    height: "72px",
+                    border: "4px solid #ffd54f",
+                    borderRadius: "50%",
+                    boxShadow: "0 0 0 3px rgba(0, 0, 0, .7), 0 0 18px rgba(255, 213, 79, .9)",
+                    pointerEvents: "none",
+                    zIndex: "2147483647"
+                });
+                document.body.appendChild(marker);
+                return marker;
+            }
+        };
+        const showHighlight = function(data) {
+            clearHighlight();
+            if (!Reveal.isReady() || data.x < 0 || data.x > 1 || data.y < 0 || data.y > 1) { return; }
+            const indices = Reveal.getIndices();
+            const fragment = Number.isInteger(indices.f) ? indices.f : -1;
+            if (indices.h !== data.slide_h || (indices.v || 0) !== data.slide_v || fragment !== data.fragment) { return; }
+            const slide = Reveal.getCurrentSlide();
+            if (!slide) { return; }
+            const rect = slide.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) { return; }
+            const renderEffect = highlightEffects.pulse;
+            highlightMarker = renderEffect(rect.left + data.x * rect.width, rect.top + data.y * rect.height);
+            highlightTimeout = window.setTimeout(clearHighlight, 1400);
+        };
         const getSlidePosition = function() {
             const indices = Reveal.getIndices();
             return { h: indices.h, v: indices.v || 0, f: Number.isInteger(indices.f) ? indices.f : -1 };
@@ -18,7 +68,7 @@
             return first && second && first.h === second.h && first.v === second.v && first.f === second.f;
         };
         const sendCurrentSlide = function() {
-            if (applyingRemoteSlide || !socket || socket.readyState !== WebSocket.OPEN) {
+            if (!revealReady || awaitingInitialSync || applyingRemoteSlide || !socket || socket.readyState !== WebSocket.OPEN) {
                 return;
             }
             const position = getSlidePosition();
@@ -86,7 +136,7 @@
         };
         let lastPresenterState;
         const sendPresenterState = function() {
-            if (!revealReady || !socket || socket.readyState !== WebSocket.OPEN) {
+            if (!revealReady || awaitingInitialSync || !socket || socket.readyState !== WebSocket.OPEN) {
                 return;
             }
             const slides = Reveal.getSlides();
@@ -174,6 +224,7 @@
             }
             const current = getSlidePosition();
             if (!sameSlidePosition(current, target)) {
+                clearHighlight();
                 applyingRemoteSlide = true;
                 lastSentSlide = target;
                 Reveal.slide(target.h, target.v, target.f);
@@ -185,8 +236,19 @@
         };
         const connect = function() {
             lastPresenterState = undefined;
+            lastSentSlide = undefined;
+            awaitingInitialSync = true;
+            initialSyncReceived = false;
             socket = new WebSocket(websocketUrl);
-            socket.onopen = sendPresenterState;
+            socket.onopen = function() {
+                initialSyncTimeout = window.setTimeout(function() {
+                    if (!initialSyncReceived) {
+                        awaitingInitialSync = false;
+                        sendCurrentSlide();
+                        sendPresenterState();
+                    }
+                }, 500);
+            };
             socket.onmessage = function(event) {
                 const data = JSON.parse(event.data)
                 if(data.cmd === 'goto') {
@@ -196,10 +258,24 @@
                     navigate(data.action)
                 } else if(data.cmd === 'syncSlide') {
                     const target = { h: data.slide_h, v: data.slide_v, f: Number.isInteger(data.fragment) ? data.fragment : -1 };
+                    initialSyncReceived = true;
+                    window.clearTimeout(initialSyncTimeout);
+                    lastSentSlide = target;
                     applyRemoteSlide(target);
+                    if (revealReady) {
+                        awaitingInitialSync = false;
+                        sendCurrentSlide();
+                        sendPresenterState();
+                    }
+                } else if(data.cmd === 'highlight') {
+                    showHighlight(data);
+                } else if(data.cmd === 'clearHighlight') {
+                    clearHighlight();
                 }
             };
             socket.onclose = function() {
+                window.clearTimeout(initialSyncTimeout);
+                clearHighlight();
                 window.setTimeout(connect, 1000);
             };
             socket.onerror = function() {
@@ -209,6 +285,7 @@
 
         connect();
         const onSlideEvent = function() {
+            clearHighlight();
             sendCurrentSlide();
             schedulePresenterState();
         };
@@ -218,6 +295,7 @@
                 const target = pendingRemoteSlide;
                 pendingRemoteSlide = undefined;
                 applyRemoteSlide(target);
+                awaitingInitialSync = false;
             }
             pendingNavigation.forEach(navigate);
             pendingNavigation = [];

@@ -20,6 +20,15 @@ type SlideChangedMessage = {
   fragment?: number;
 };
 
+export type PresenterHighlightMessage = {
+  cmd: "highlight";
+  slide_h: number;
+  slide_v: number;
+  fragment: number;
+  x: number;
+  y: number;
+};
+
 export type PresenterSlideInfo = {
   title: string;
   notes: string;
@@ -69,6 +78,7 @@ export type NavigateAction = (typeof navigateActions)[number];
 
 const maxTitleLength = 200;
 const maxNotesLength = 8000;
+const maxHighlightMessageLength = 256;
 
 function parseSlideInfo(value: unknown): PresenterSlideInfo | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -322,6 +332,55 @@ export function parseSlideChangedMessage(message: string): SlideChangedMessage |
   };
 }
 
+export function parsePresenterHighlightMessage(message: string): PresenterHighlightMessage | undefined {
+  if (message.length > maxHighlightMessageLength) {
+    return undefined;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(message);
+  } catch {
+    return undefined;
+  }
+
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const data = value as Record<string, unknown>;
+  if (
+    data.cmd !== "highlight" ||
+    typeof data.slide_h !== "number" ||
+    !Number.isSafeInteger(data.slide_h) ||
+    data.slide_h < 0 ||
+    typeof data.slide_v !== "number" ||
+    !Number.isSafeInteger(data.slide_v) ||
+    data.slide_v < 0 ||
+    typeof data.fragment !== "number" ||
+    !Number.isSafeInteger(data.fragment) ||
+    data.fragment < -1 ||
+    typeof data.x !== "number" ||
+    !Number.isFinite(data.x) ||
+    data.x < 0 ||
+    data.x > 1 ||
+    typeof data.y !== "number" ||
+    !Number.isFinite(data.y) ||
+    data.y < 0 ||
+    data.y > 1
+  ) {
+    return undefined;
+  }
+
+  return {
+    cmd: "highlight",
+    slide_h: data.slide_h,
+    slide_v: data.slide_v,
+    fragment: data.fragment,
+    x: data.x,
+    y: data.y,
+  };
+}
+
 export class RevealServer {
   private readonly app: express.Express;
   private readonly ejs: typeof ejs;
@@ -338,6 +397,7 @@ export class RevealServer {
   private currentSlide?: SlideChangedMessage;
   private presenterState?: PresenterState;
   private audienceClients: WebSocket[] = [];
+  private audienceSlidePositions = new Map<WebSocket, SlideChangedMessage>();
   private presenterClients = new Set<WebSocket>();
 
   constructor(
@@ -399,6 +459,7 @@ export class RevealServer {
       logger("WebSocket client connected");
       this.audienceClients.push(ws);
       if (this.currentSlide) {
+        this.audienceSlidePositions.set(ws, this.currentSlide);
         ws.send(
           JSON.stringify({
             ...this.currentSlide,
@@ -409,7 +470,11 @@ export class RevealServer {
       ws.on("close", () => {
         logger("WebSocket client disconnected");
         this.audienceClients = this.audienceClients.filter((client) => client !== ws);
-        this.presenterClients.delete(ws);
+        const wasPresenter = this.presenterClients.delete(ws);
+        this.audienceSlidePositions.delete(ws);
+        if (wasPresenter) {
+          this.clearPresenterHighlights();
+        }
         if (this.audienceClients.length === 0) {
           this.presenterState = undefined;
           this.broadcastPresenterState();
@@ -421,6 +486,7 @@ export class RevealServer {
         const role = parseHelloRole(text);
         if (role === "presenter") {
           this.audienceClients = this.audienceClients.filter((client) => client !== ws);
+          this.audienceSlidePositions.delete(ws);
           this.presenterClients.add(ws);
           this.sendPresenterState(ws);
           return;
@@ -431,6 +497,7 @@ export class RevealServer {
 
         if (this.presenterClients.has(ws)) {
           const action = parseNavigateMessage(text);
+          const highlight = parsePresenterHighlightMessage(text);
           // Only the newest audience browser executes the command; the others follow through slide sync.
           const target = this.audienceClients[this.audienceClients.length - 1];
           if (action && target?.readyState === WebSocket.OPEN) {
@@ -440,6 +507,33 @@ export class RevealServer {
                 action,
               }),
             );
+          } else if (highlight) {
+            const presenterState = this.presenterState;
+            const state = presenterState?.revealState;
+            if (
+              !presenterState ||
+              presenterState.slide_h !== highlight.slide_h ||
+              presenterState.slide_v !== highlight.slide_v ||
+              presenterState.fragment !== highlight.fragment ||
+              !state ||
+              state.indexh !== highlight.slide_h ||
+              state.indexv !== highlight.slide_v ||
+              state.indexf !== highlight.fragment
+            ) {
+              logger("Ignored stale presenter highlight");
+              return;
+            }
+            this.audienceClients.forEach((client) => {
+              const position = this.audienceSlidePositions.get(client);
+              if (
+                client.readyState === WebSocket.OPEN &&
+                position?.slide_h === highlight.slide_h &&
+                position.slide_v === highlight.slide_v &&
+                (position.fragment ?? -1) === highlight.fragment
+              ) {
+                client.send(text);
+              }
+            });
           } else if (!action) {
             logger("Ignored invalid presenter message");
           }
@@ -460,8 +554,10 @@ export class RevealServer {
         }
 
         this.currentSlide = data;
+        this.audienceSlidePositions.set(ws, data);
         this.audienceClients.forEach((client) => {
           if (client !== ws && client.readyState === WebSocket.OPEN) {
+            this.audienceSlidePositions.set(client, data);
             client.send(
               JSON.stringify({
                 ...data,
@@ -572,6 +668,17 @@ export class RevealServer {
 
   private broadcastPresenterState() {
     this.presenterClients.forEach((client) => this.sendPresenterState(client));
+  }
+
+  private clearPresenterHighlights() {
+    const message = JSON.stringify({
+      cmd: "clearHighlight",
+    });
+    this.audienceClients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(message);
+      }
+    });
   }
 
   public get ready() {
