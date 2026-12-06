@@ -190,7 +190,7 @@
             socket.onmessage = function(event) {
                 const data = JSON.parse(event.data)
                 if(data.cmd === 'goto') {
-                    location.href = '/#/' + data.slide
+                    location.hash = '/' + data.slide
                     location.reload()
                 } else if(data.cmd === 'navigate') {
                     navigate(data.action)

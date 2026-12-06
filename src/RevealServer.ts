@@ -485,14 +485,23 @@ export class RevealServer {
       res.render("reveal", await this.getExportRenderConfig(false));
     });
 
-    this.app.get("/presenter", (req, res) => {
+    const renderPresenter = (_req: Request, res: Response) => {
       res.render("presenter", {
         websocketPath: this.websocketPath,
       });
-    });
+    };
+    const renderSlides = async (_req: Request, res: Response) => {
+      res.render("reveal", await this.getRenderConfig());
+    };
+    this.app.get("/presenter", renderPresenter);
+    this.app.get("/slides", renderSlides);
 
     this.app.get("/", async (req, res) => {
-      res.render("reveal", await this.getRenderConfig());
+      if (req.socket.server === this.remoteServer) {
+        renderPresenter(req, res);
+      } else {
+        await renderSlides(req, res);
+      }
     });
 
     // Serve other static files from the document directory
