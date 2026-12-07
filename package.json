@@ -106,7 +106,7 @@
     "@types/ws": "^8.5.12",
     "asciidoctor": "^4.2.1",
     "asciidoctor-kroki": "^2.0.0",
-    "axios": "^1.21.0",
+    "axios": "^1.22.0",
     "bufferutil": "^4.2.0",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
