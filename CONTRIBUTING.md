@@ -1,5 +1,12 @@
 # Contributing
 
+## Code quality
+
+The Biome workflow detects its version from `package-lock.json`. The configuration
+uses the schema bundled with the installed Biome package, so run `npm ci` to make
+the matching schema available to your editor. Dependency updates require no
+separate workflow or schema version bump.
+
 ## Release automation
 
 Releases are automated with two GitHub Actions workflows.
