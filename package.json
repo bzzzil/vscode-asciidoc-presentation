@@ -96,7 +96,7 @@
     "esbuild-loader": "^4.5.0",
     "typescript": "^7.0.2",
     "webpack": "^5.113.0",
-    "webpack-cli": "^7.3.1"
+    "webpack-cli": "^7.3.3"
   },
   "dependencies": {
     "@asciidoctor/core-legacy": "npm:@asciidoctor/core@^3.0.4",
